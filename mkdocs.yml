@@ -2,7 +2,7 @@ site_name: Ansible-CMDB
 theme: readthedocs
 markdown_extensions:
     - admonition
-pages:
+nav:
     - About: index.md
     - Installation: installation.md
     - Usage: usage.md

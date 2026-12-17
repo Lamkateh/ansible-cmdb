@@ -1,9 +1,6 @@
 #!/bin/sh
 
-echo "Python v2"
-python2 test.py
-python2 test_ansible_api.py
+set -e
 
-echo "Python v3"
-python3 test.py
-python3 test_ansible_api.py
+cd "$(dirname "$0")"
+python3 -m pytest test.py test_ansible_api.py test_airgap.py test_escaping.py test_malformed_facts.py
