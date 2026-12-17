@@ -2,10 +2,8 @@
 Custom Yaml library wrapper, because Yaml is a bag of shit.
 """
 
-try:
-    import yaml
-except ImportError:
-    import yaml3 as yaml
+import yaml
+
 
 class StupidYAMLShit(yaml.SafeLoader):
     """

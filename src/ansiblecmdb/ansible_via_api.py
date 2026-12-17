@@ -1,11 +1,12 @@
 import os
-from ansible.parsing.dataloader import DataLoader
-from ansible.module_utils._text import to_bytes
-from ansible.parsing.vault import VaultSecret
+
 from ansible.inventory.manager import InventoryManager
+from ansible.module_utils._text import to_bytes
+from ansible.parsing.dataloader import DataLoader
+from ansible.parsing.vault import VaultSecret
 from ansible.vars.manager import VariableManager
 
-from ansiblecmdb import Ansible
+from .core import Ansible
 
 
 class AnsibleViaAPI(Ansible):
@@ -45,7 +46,7 @@ class AnsibleViaAPI(Ansible):
         if self.limit:
             inventory.subset(self.limit)
             limited_hosts = [str(host) for host in inventory.get_hosts()]
-            filtered_hosts = { key: self.hosts[key] for key in limited_hosts } 
+            filtered_hosts = { key: self.hosts[key] for key in limited_hosts }
             self.hosts = filtered_hosts
 
         for host in inventory.get_hosts():

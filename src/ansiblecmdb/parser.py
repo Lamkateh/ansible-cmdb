@@ -1,13 +1,9 @@
-import sys
-import re
 import json
-import traceback
 import logging
-if sys.version_info[0] == 2:
-    # Python 2.x shlex doesn't support unicode
-    import ushlex as shlex
-else:
-    import shlex
+import re
+import shlex
+import traceback
+
 from . import ihateyaml
 
 
@@ -115,7 +111,7 @@ class HostsParser(object):
         Returns:
             ('children', 'prod')
         """
-        m = re.match("\[(.*)\]", line)
+        m = re.match(r"\[(.*)\]", line)
         group_def = m.groups()[0]
         if ':' in group_def:
             group_name, group_type = group_def.split(':')
@@ -404,7 +400,7 @@ class DynInvParser(object):
         Parse a group definition from a dynamic inventory. These are top-level
         elements which are not '_meta(data)'.
         """
-        if type(group) == dict:
+        if isinstance(group, dict):
             # Example:
             #     {
             #       "mgmt": {
@@ -428,7 +424,7 @@ class DynInvParser(object):
             for var_key, var_val in group.get('vars', {}).items():
                 for hostname in hostnames_in_group:
                     self._get_host(hostname)['hostvars'][var_key] = var_val
-        elif type(group) == list:
+        elif isinstance(group, list):
             # List of hostnames for this group
             for hostname in group:
                 self._get_host(hostname)['groups'].add(group_name)

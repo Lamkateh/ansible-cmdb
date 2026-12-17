@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
 # ansible_cmd
 #
@@ -11,29 +11,23 @@
 #   $ ansible-cmdb out > cmdb.html
 #
 
-import optparse
-import sys
-import os
-import logging
 import ast
+import logging
+import optparse
+import os
+import sys
+
 from mako import exceptions
+
 import ansiblecmdb
-import ansiblecmdb.util as util
 import ansiblecmdb.render as render
+import ansiblecmdb.util as util
+
 try:
     from importlib.metadata import version
 except ImportError:
     # Backport for Python < 3.8
-    from importlib_metadata import version
-
-
-# Verify Python version
-if sys.version_info < (2, 7):
-    sys.stderr.write(
-        "Ansible-cmdb requires Python v2.7+. You are running {}. Support for "
-        "Python v2.6 supported ended October 2013. You should upgrade to a "
-        "newer version.\n".format(sys.version))
-    sys.exit(1)
+    from importlib.metadata import version
 
 
 def get_logger():
@@ -90,7 +84,7 @@ def get_hosts_files(option):
         '/etc/ansible/'
     ]
     config_dir = util.find_path(config_locations, 'ansible.cfg')
-    log.debug('config_dir = {0}'.format(config_dir))
+    # log.debug('config_dir = {0}'.format(config_dir))
     if config_dir:
         with open(os.path.join(config_dir, 'ansible.cfg'), 'r') as cf:
             for line in cf:
@@ -129,15 +123,15 @@ def get_cust_cols(path):
 
 def parse_user_params(user_params):
     """
-    Parse the user params (-p/--params) and them as a dict.
+    Parse the user params (-p/--params) and return them as a dict.
     """
     if user_params:
         params = {}
         try:
-            for param in options.params.split(','):
+            for param in user_params.split(','):
                 param_key, param_value = param.split('=', 1)
                 params[param_key] = param_value
-        except ValueError as e:
+        except ValueError:
             sys.stdout.write("Invalid params specified. Should be in format: <key=value>[,<key=value>..]\n")
             sys.exit(1)
         return params
@@ -145,14 +139,15 @@ def parse_user_params(user_params):
         return {}
 
 
-if __name__ == "__main__":
+def main():
+    """Entry point for ansible-cmdb CLI."""
     log = get_logger()
     data_dir = get_data_dir()
     tpl_dir = os.path.join(data_dir, 'tpl')
     static_dir = os.path.join(data_dir, 'static')
-    version = version("ansible-cmdb")
+    version_str = version("ansible-cmdb")
 
-    parser = optparse.OptionParser(version="%prog v{0}".format(version))
+    parser = optparse.OptionParser(version="%prog v{0}".format(version_str))
     parser.set_usage(os.path.basename(sys.argv[0]) + " [option] <dir> > output.html")
     parser.add_option("-t", "--template", dest="template", action="store", default='html_fancy', help="Template to use. Default is 'html_fancy'")
     parser.add_option("-i", "--inventory", dest="inventory", action="store", default=None, help="Inventory to read extra info from")
@@ -195,7 +190,7 @@ if __name__ == "__main__":
     params = {
         'lib_dir': data_dir,  # Backwards compatibility for custom templates < ansible-cmdb v1.7
         'data_dir': data_dir,
-        'version': version,
+        'version': version_str,
         'log': log,
         'columns': None,
         'exclude_columns': None,
@@ -232,15 +227,10 @@ if __name__ == "__main__":
         sys.stderr.write("Template '{0}' not found at any of \n  {1}\n".format(options.template, "\n  ".join(renderer.tpl_possibilities)))
         sys.exit(1)
 
-    # Make sure we always output in UTF-8, regardless of the user's locale /
-    # terminal encoding. This is different in Python 2 and 3.
     try:
         output = renderer.render(ansible.get_hosts(), params)
         if output:
-            if sys.version_info[0] == 3:
-                sys.stdout.buffer.write(output.lstrip())
-            else:
-                sys.stdout.write(output.lstrip())
+            sys.stdout.buffer.write(output.lstrip())
     except Exception as err:
         full_err = exceptions.text_error_template().render().replace("\n", "\n    ")
         debug_cmd = "{0} -d {1}".format(sys.argv[0], ' '.join(sys.argv[1:]))
@@ -257,7 +247,7 @@ if __name__ == "__main__":
 """\
 You can report a bug on the issue tracker:
 
-  https://github.com/fboender/ansible-cmdb/issues
+  https://github.com/Lamkateh/ansible-cmdb/issues
 
 Please include the debugging output (-d switch) in the report!
 
@@ -267,3 +257,7 @@ remain confidential, you can send them to ferry.boender@gmail.com instead.
 """
         sys.stderr.write(debug_txt)
         sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
