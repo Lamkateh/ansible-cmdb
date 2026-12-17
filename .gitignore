@@ -13,3 +13,4 @@
 /example/cmdb/
 __pycache__
 *.pyc
+/src/ansiblecmdb/_version.py
