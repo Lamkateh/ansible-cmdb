@@ -1,5 +1,6 @@
 <%
 import datetime
+from ansiblecmdb.facts import iface_info
 %>\
 <%def name="r_list(l, depth=0)"><%
   t = ""
@@ -139,10 +140,18 @@ ${"###"} <a name="network"></a>Network
     - ${ipv4}
 % endfor
 
-% for iface in sorted(host['ansible_facts'].get('ansible_interfaces', [])):
-* **${iface}**:
-${r_dict(host['ansible_facts'].get('ansible_%s' % (iface), {}), 1)}
+<% ifaces = host['ansible_facts'].get('ansible_interfaces', []) %>\
+% if len(ifaces) > 0 and isinstance(ifaces[0], dict):
+% for iface in ifaces:
+* **${iface.get('interface_name', 'Unknown')}**:
+${r_dict(iface, 1)}
 % endfor
+% else:
+% for iface in sorted(ifaces):
+* **${iface}**:
+${r_dict(iface_info(host, iface), 1)}
+% endfor
+% endif
 
 ${"###"} <a name="storage"></a>Storage
 

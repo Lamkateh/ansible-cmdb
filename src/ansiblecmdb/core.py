@@ -1,5 +1,4 @@
 import codecs
-import json
 import logging
 import os
 import subprocess
@@ -8,7 +7,7 @@ import sys
 import ansiblecmdb.parser as parser
 import ansiblecmdb.util as util
 
-from . import ihateyaml
+from . import facts, ihateyaml
 
 
 def strip_exts(s, exts):
@@ -297,15 +296,9 @@ class Ansible(object):
             self.log.debug("Reading host facts from {0}".format(os.path.join(fact_dir, fname)))
             hostname = fname
 
-            fd = codecs.open(os.path.join(fact_dir, fname), 'r', encoding='utf8')
-            s = fd.readlines()
-            fd.close()
             try:
-                x = json.loads(''.join(s))
-                # for compatibility with fact_caching=jsonfile
-                # which omits the "ansible_facts" parent key added by the setup module
-                if fact_cache:
-                    x = json.loads('{ "ansible_facts": ' + ''.join(s) + ' }')
+                with codecs.open(os.path.join(fact_dir, fname), 'r', encoding='utf8') as fd:
+                    x = facts.parse(fd.read(), hostname, fact_cache=fact_cache)
                 self.update_host(hostname, x)
                 self.update_host(hostname, {'name': hostname})
             except ValueError as e:

@@ -11,6 +11,7 @@
 <%! import socket %>
 <%! import getpass %>
 <%! from ansiblecmdb.util import to_bool, to_js, static_text, static_data_uri %>
+<%! from ansiblecmdb.facts import iface_info, iface_networks %>
 <%! from markupsafe import Markup %>
 <%! from urllib.parse import quote %>
 <%! from mako.template import Template %>
@@ -899,21 +900,14 @@
               <th>network</th>
               <th>netmask</th>
             </tr>
-            % for iface_name in sorted(jsonxs(host, 'ansible_facts.ansible_interfaces', default=[])):
-              <% iface = jsonxs(host, 'ansible_facts.ansible_' + iface_name, default={}) %>
-              % for net in [iface.get('ipv4', {})] + iface.get('ipv4_secondaries', []):
-                % if 'address' in net:
-                  <tr>
-                    <td>${iface_name}</td>
-                    <td>${net['address']}</td>
-                    <td>${net['network']}</td>
-                    % if 'netmask' in net:
-                      <td>${net['netmask']}</td>
-                    % else:
-                      <td></td>
-                    % endif
-                  </tr>
-                % endif
+            % for iface_name in sorted(i for i in jsonxs(host, 'ansible_facts.ansible_interfaces', default=[]) if isinstance(i, str)):
+              % for net in iface_networks(iface_info(host, iface_name)):
+                <tr>
+                  <td>${iface_name}</td>
+                  <td>${net['address']}</td>
+                  <td>${net.get('network', '')}</td>
+                  <td>${net.get('netmask', '')}</td>
+                </tr>
               % endfor
             % endfor
           </table>
@@ -938,11 +932,11 @@
                 <tr>
                   <th>${iface}</th>
                   <td>
-                    % try:
-                      ${r_dict(jsonxs(host, 'ansible_facts.ansible_%s' % (iface)))}
-                    % except KeyError:
+                    % if iface_info(host, iface):
+                      ${r_dict(iface_info(host, iface))}
+                    % else:
                       No information available
-                    % endtry
+                    % endif
                   </td>
                 </tr>
               % endfor

@@ -35,12 +35,19 @@ def deepupdate(target, src, overwrite=True):
             if k not in target:
                 target[k] = copy.deepcopy(v)
             elif overwrite is True:
-                target[k].extend(v)
+                if isinstance(target[k], list):
+                    target[k].extend(v)
+                elif isinstance(target[k], set):
+                    target[k].update(v)
+                else:
+                    target[k] = copy.deepcopy(v)
         elif isinstance(v, dict):
             if k not in target:
                 target[k] = copy.deepcopy(v)
-            else:
+            elif isinstance(target[k], dict):
                 deepupdate(target[k], v, overwrite=overwrite)
+            elif overwrite is True:
+                target[k] = copy.deepcopy(v)
         elif isinstance(v, set):
             if k not in target:
                 target[k] = v.copy()
@@ -161,8 +168,8 @@ def sql_num(value):
     for convert in (int, float):
         try:
             number = convert(str(value))
-        except ValueError:
+            if math.isfinite(number):
+                return str(number)
+        except (ValueError, OverflowError):
             continue
-        if math.isfinite(number):
-            return str(number)
     return 'NULL'

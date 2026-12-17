@@ -1,5 +1,6 @@
 <%
 import datetime
+from ansiblecmdb.facts import iface_info
 %>\
 <%def name="r_list(l, depth=0)"><%
   t = ""
@@ -150,7 +151,7 @@ ${"###"} Network
     % for iface in sorted(ifaces):
 ${"####"} Interface: **${iface}**
 
-${r_dict(host['ansible_facts'].get('ansible_%s' % (iface), {}))}
+${r_dict(iface_info(host, iface))}
     % endfor
   % elif isinstance(ifaces[0], dict):
     % for iface in ifaces:

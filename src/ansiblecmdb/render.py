@@ -5,6 +5,8 @@ import os
 from mako.lookup import TemplateLookup
 from mako.template import Template
 
+from .facts import clean_hosts
+
 
 class Render:
     """
@@ -48,6 +50,10 @@ class Render:
         """
         Render a mako or .py file.
         """
+        # The JSON template is a dump of all facts. It doesn't care about types
+        if os.path.basename(self.tpl_file) != 'json.tpl':
+            hosts = clean_hosts(hosts)
+
         if self.tpl_file.endswith(".tpl"):
             return self._render_mako(hosts, vars)
         elif self.tpl_file.endswith(".py"):
