@@ -3,6 +3,7 @@ Facts come from the hosts, so they must never end up as HTML in the output.
 """
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -136,6 +137,38 @@ class EscapingTestCase(unittest.TestCase):
         with open(os.path.join(self.dir, 'cmdb', 'index.html'), encoding='utf-8') as f:
             page = PageParser(f.read())
         self.assertIn('javascript%3Aalert%281%29.html', page.hrefs)
+
+    def testSql(self):
+        """
+        Facts can't break out of their values in the SQL output.
+        """
+        payloads = {
+            'single': "x'); DROP TABLE hosts; --",
+            'double': 'x"); DROP TABLE hosts; --',
+            'backslash': "x\\'); DROP TABLE hosts; --",
+            'trailing': 'x\\',
+            'control': "x\n'\x00;\r\n",
+            'unicode': "\u00e9\u4e16\U0001f600'\\",
+        }
+        for name, payload in payloads.items():
+            self.add_host(name, {'ansible_facts': {
+                'ansible_kernel': payload,
+                'ansible_processor_vcpus': '1); DROP TABLE hosts; --',
+            }})
+        self.add_host('normal', {'ansible_facts': {'ansible_processor_vcpus': 4, 'ansible_memtotal_mb': 1536}})
+        sql = self.run_cli('-t', 'sql')
+        # MySQL treats backslashes differently, so there shouldn't be any
+        self.assertNotIn('\\', sql)
+
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.executescript(sql)
+        rows = dict(db.execute("SELECT name, kernel FROM hosts WHERE name != 'normal'"))
+        self.assertEqual(rows, payloads)
+        self.assertEqual(
+            db.execute("SELECT vcpus, ram FROM hosts WHERE name = 'normal'").fetchall(), [(4, 1.5)])
+        self.assertEqual(
+            db.execute("SELECT DISTINCT vcpus FROM hosts WHERE name != 'normal'").fetchall(), [(None,)])
 
 
 if __name__ == '__main__':

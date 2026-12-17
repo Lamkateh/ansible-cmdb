@@ -1,5 +1,6 @@
 <%
 from jsonxs import jsonxs
+from ansiblecmdb.util import sql_num, sql_str
 %>
 <%def name="col_fqdn(host)"><%
   return jsonxs(host, 'ansible_facts.ansible_fqdn', default='')
@@ -101,6 +102,8 @@ CREATE TABLE hosts (
 );
 
 % for hostname, host in sorted(hosts.items()):
+    ## Facts come from the hosts and can't be trusted. Always use sql_str() or
+    ## sql_num() to insert values.
     INSERT INTO hosts (
         name,
         fqdn,
@@ -119,21 +122,21 @@ CREATE TABLE hosts (
         disk_total,
         disk_free
     ) VALUES (
-        "${jsonxs(host, 'name', default='Unknown')}",
-        "${col_fqdn(host)}",
-        "${col_main_ip(host)}",
-        "${col_os_name(host)}",
-        "${col_os_version(host)}",
-        "${col_system_type(host)}",
-        "${col_kernel(host)}",
-        "${col_arch_hardware(host)}",
-        "${col_arch_userspace(host)}",
-        "${col_virt_type(host)}",
-        "${col_virt_role(host)}",
-        "${col_cpu_type(host)}",
-        ${col_vcpus(host)},
-        ${col_ram(host)},
-        ${col_disk_total(host)},
-        ${col_disk_free(host)}
+        ${sql_str(jsonxs(host, 'name', default='Unknown'))},
+        ${sql_str(col_fqdn(host))},
+        ${sql_str(col_main_ip(host))},
+        ${sql_str(col_os_name(host))},
+        ${sql_str(col_os_version(host))},
+        ${sql_str(col_system_type(host))},
+        ${sql_str(col_kernel(host))},
+        ${sql_str(col_arch_hardware(host))},
+        ${sql_str(col_arch_userspace(host))},
+        ${sql_str(col_virt_type(host))},
+        ${sql_str(col_virt_role(host))},
+        ${sql_str(col_cpu_type(host))},
+        ${sql_num(col_vcpus(host))},
+        ${sql_num(col_ram(host))},
+        ${sql_num(col_disk_total(host))},
+        ${sql_num(col_disk_free(host))}
     );
 %endfor

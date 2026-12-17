@@ -1,8 +1,10 @@
 import base64
 import copy
 import json
+import math
 import mimetypes
 import os
+import re
 import shutil
 import stat
 
@@ -127,3 +129,40 @@ def to_js(value):
     '"\\\\u003c/script>"'
     """
     return json.dumps(value).replace('<', '\\u003c')
+
+
+def sql_str(value):
+    """
+    Return `value` as an SQL string that means the same in MySQL and SQLite.
+
+    A backslash is an escape character in MySQL, but not in SQLite. Strings
+    containing one are therefore written as hexadecimal, just like strings with
+    control characters.
+
+    >>> sql_str("it's")
+    "'it''s'"
+    """
+    data = str(value).encode('utf-8', 'replace')
+    text = data.decode('utf-8')
+    if re.search(r'[\\\x00-\x1f\x7f]', text):
+        return "CAST(X'{}' AS CHAR)".format(data.hex())
+    return "'{}'".format(text.replace("'", "''"))
+
+
+def sql_num(value):
+    """
+    Return `value` as an SQL number, or NULL if it isn't a number.
+
+    >>> sql_num("4")
+    '4'
+    >>> sql_num("4); DROP TABLE hosts")
+    'NULL'
+    """
+    for convert in (int, float):
+        try:
+            number = convert(str(value))
+        except ValueError:
+            continue
+        if math.isfinite(number):
+            return str(number)
+    return 'NULL'
