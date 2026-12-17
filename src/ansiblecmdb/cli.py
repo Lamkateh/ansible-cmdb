@@ -210,13 +210,18 @@ def main():
     log.debug('template params = {0}'.format(params))
 
     if options.use_ansible_api:
-        ansible = ansiblecmdb.AnsibleViaAPI(args, hosts_files, options.fact_cache,
-                                            use_ansible_api=options.use_ansible_api,
-                                            limit=options.limit,
-                                            keep_ansible_vars=options.keep_ansible_vars,
-                                            keep_services_var=options.keep_services_var,
-                                            keep_vault_vars=options.keep_vault_vars,
-                                            debug=options.debug)
+        try:
+            ansible_via_api = ansiblecmdb.AnsibleViaAPI
+        except ImportError as err:
+            sys.stderr.write("--use-ansible-api requires Ansible to be installed for {}: {}\n".format(sys.executable, err))
+            sys.exit(1)
+        ansible = ansible_via_api(args, hosts_files, options.fact_cache,
+                                  use_ansible_api=options.use_ansible_api,
+                                  limit=options.limit,
+                                  keep_ansible_vars=options.keep_ansible_vars,
+                                  keep_services_var=options.keep_services_var,
+                                  keep_vault_vars=options.keep_vault_vars,
+                                  debug=options.debug)
     else:
         ansible = ansiblecmdb.Ansible(args, hosts_files, options.fact_cache,
                                       limit=options.limit, debug=options.debug)

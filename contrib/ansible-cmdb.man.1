@@ -129,14 +129,13 @@ ansible-cmdb -t /home/test/some_template out/ > overview.html
 .fi
 .PP
 
-To send parameters to a template, use the \fB\-p\fR swtich. For example: to use
-local Javascript resources with the html_fancy template (so you can it
-offline):
+To send parameters to a template, use the \fB\-p\fR swtich. For example: to
+collapse all host information by default with the html_fancy template:
 
 .PP
 .nf
 .RS
-ansible-cmdb -p local_js=1 -i /path/to/hosts out/ > overview.html
+ansible-cmdb -p collapsed=1 -i /path/to/hosts out/ > overview.html
 .RE
 .fi
 .PP
@@ -200,9 +199,8 @@ A fancy HTML page that uses jQuery and DataTables to give you a searchable,
 sortable table overview of all hosts with detailed information just a click
 away.
 
-It takes a parameter \fIlocal_js=1\fR which will load resources from the local
-disk instead of over the network. See the \fBEXAMPLES\fR section for an
-example. It also supports the \fB\-\-cols\fR parameter to specify which 
+The output is a single self-contained file that works without network access.
+It supports the \fB\-\-cols\fR parameter to specify which 
 columns you'd like to see in the output.
 
 It can be easily extended by copying it and modifying the cols definition at

@@ -5,7 +5,8 @@ This is a modernized fork of the original ansible-cmdb project. It includes:
 
 * Python 3.12+ compatibility
 * Modernized packaging (pyproject.toml, setuptools)
-* Security updates (removed vulnerable jQuery CDN dependency)
+* Works air-gapped: generated pages never load anything from the network
+* Security updates (jQuery 3.7.1 and DataTables 1.13.11)
 * Removed Python 2 compatibility code
 * Cleaned up bundled libraries
 
