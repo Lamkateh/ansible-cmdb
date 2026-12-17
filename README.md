@@ -1,16 +1,18 @@
 FORK INFORMATIONS
 =================
-Applied pull requests from original repository:
 
-* Replace imp [#260](https://github.com/fboender/ansible-cmdb/pull/260)
-* a few edits [#241](https://github.com/fboender/ansible-cmdb/pull/241)
+This is a modernized fork of the original ansible-cmdb project. It includes:
+
+* Python 3.12+ compatibility
+* Modernized packaging (pyproject.toml, setuptools)
+* Security updates (removed vulnerable jQuery CDN dependency)
+* Removed Python 2 compatibility code
+* Cleaned up bundled libraries
 
 Ansible Configuration Management Database
 =========================================
 
 ![Status: Stable](https://img.shields.io/badge/status-stable-green.svg)
-![Build Status](http://build.electricmonk.nl/job/ansible-cmdb/shield)
-![Activity: Active development](https://img.shields.io/badge/activity-active%20development-green.svg)
 ![License: GPLv3](https://img.shields.io/badge/license-GPLv3-blue.svg)
 
 About
@@ -23,12 +25,6 @@ information.
 It supports multiple types of output (html, csv, sql, etc) and extending
 information gathered by Ansible with custom data. For each host it also shows
 the groups, host variables, custom variables and machine-local facts.
-
-![](https://raw.githubusercontent.com/fboender/ansible-cmdb/master/contrib/screenshot-overview.png)
-
-![](https://raw.githubusercontent.com/fboender/ansible-cmdb/master/contrib/screenshot-detail.png)
-
-[HTML example](https://rawgit.com/fboender/ansible-cmdb/master/example/html_fancy.html) output.
 
 
 Features
@@ -64,7 +60,7 @@ Links to the full documentation can be found below, but here's a rough
 indication of how Ansible-cmdb works to give you an idea:
 
 1. Install Ansible-cmdb from [source, a release
-   package](https://github.com/fboender/ansible-cmdb/releases) or through pip: `pip
+   package](https://github.com/Lamkateh/ansible-cmdb/releases) or through pip: `pip
    install ansible-cmdb`.
 
 1. Fetch your host's facts through ansible:
@@ -84,12 +80,10 @@ caveats to how you can use the generated HTML.
 Documentation
 -------------
 
-All documentation can be viewed at [readthedocs.io](http://ansible-cmdb.readthedocs.io/en/latest/).
+Documentation is available in the repository (`docs/` directory) and can be built locally:
 
-* [Full documentation](http://ansible-cmdb.readthedocs.io/en/latest/)
-* [Requirements and installation](http://ansible-cmdb.readthedocs.io/en/latest/installation/)
-* [Usage](http://ansible-cmdb.readthedocs.io/en/latest/usage/)
-* [Contributing and development](http://ansible-cmdb.readthedocs.io/en/latest/dev/)
+* See [mkdocs.yml](mkdocs.yml) for building HTML documentation locally with mkdocs
+* Installation, usage, and development information is available in the `docs/` directory
 
 
 License
