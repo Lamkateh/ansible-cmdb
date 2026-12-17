@@ -1,0 +1,142 @@
+"""
+Facts come from the hosts, so they must never end up as HTML in the output.
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from html.parser import HTMLParser
+
+EXAMPLE_OUT = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'example', 'out')
+PAYLOAD = '"\'><xss-test></script>&amp;'
+
+
+def poison(value):
+    """
+    Add the payload to all strings and dict keys in `value`.
+    """
+    if isinstance(value, dict):
+        result = {k: poison(v) for k, v in value.items()}
+        result['key' + PAYLOAD] = PAYLOAD
+        return result
+    elif isinstance(value, list):
+        return [poison(v) for v in value]
+    elif isinstance(value, str):
+        return value + PAYLOAD
+    return value
+
+
+class PageParser(HTMLParser):
+    def __init__(self, html):
+        super().__init__()
+        self.tags = []
+        self.text = ''
+        self.hrefs = []
+        self._tag = None
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        self._tag = tag
+        self.tags.append(tag)
+        self.hrefs.extend(v for k, v in attrs if k == 'href')
+
+    def handle_endtag(self, tag):
+        self._tag = None
+
+    def handle_data(self, data):
+        if self._tag not in ('script', 'style'):
+            self.text += data
+
+
+class EscapingTestCase(unittest.TestCase):
+    def setUp(self):
+        tmp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp_dir.cleanup)
+        self.dir = tmp_dir.name
+        self.facts_dir = os.path.join(self.dir, 'facts')
+        os.mkdir(self.facts_dir)
+
+    def add_host(self, name, facts):
+        with open(os.path.join(self.facts_dir, name), 'w') as f:
+            json.dump(facts, f)
+
+    def run_cli(self, *args):
+        result = subprocess.run(
+            [sys.executable, '-m', 'ansiblecmdb.cli', '-q'] + list(args) + [self.facts_dir],
+            cwd=self.dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
+        return result.stdout.decode('utf-8')
+
+    def add_poisoned_hosts(self):
+        for name in ('debian.dev.local', 'custfact.test.local', 'win.dev.local',
+                     'openbsd.dev.local', 'facter.test.local'):
+            with open(os.path.join(EXAMPLE_OUT, name), encoding='utf-8') as f:
+                facts = json.load(f)
+            poisoned = poison(facts)
+            # These decide which parts of the templates are rendered
+            for key in ('ansible_os_family', 'ansible_distribution'):
+                if key in facts['ansible_facts']:
+                    poisoned['ansible_facts'][key] = facts['ansible_facts'][key]
+            poisoned['hostvars'] = {k: PAYLOAD for k in ('dtap', 'cust', 'comment', 'ext_id', PAYLOAD)}
+            poisoned['groups'] = [PAYLOAD]
+            poisoned['custom_facts'] = {PAYLOAD: [PAYLOAD, {PAYLOAD: PAYLOAD}]}
+            self.add_host(name, poisoned)
+        self.add_host('dead.dev.local', {'failed': True, 'msg': PAYLOAD})
+
+    def assertEscaped(self, html):
+        page = PageParser(html)
+        self.assertNotIn('xss-test', page.tags)
+        self.assertIn(PAYLOAD, page.text)
+        # Nothing is escaped twice
+        self.assertNotIn('&lt;', page.text.replace(PAYLOAD, ''))
+
+    def testHtmlFancy(self):
+        self.add_poisoned_hosts()
+        self.assertEscaped(self.run_cli())
+
+    def testHtmlFancySplit(self):
+        self.add_poisoned_hosts()
+        self.run_cli('-t', 'html_fancy_split')
+        pages = [f for f in os.listdir(os.path.join(self.dir, 'cmdb')) if f.endswith('.html')]
+        self.assertEqual(len(pages), 7)
+        # Pages of hosts without facts have no contents
+        pages.remove('dead.dev.local.html')
+        for name in pages:
+            with self.subTest(page=name):
+                with open(os.path.join(self.dir, 'cmdb', name), encoding='utf-8') as f:
+                    self.assertEscaped(f.read())
+
+    def testCustomColumns(self):
+        """
+        Custom columns are escaped, but can contain HTML of their own.
+        """
+        self.add_host('a', {'ansible_facts': {'evil': PAYLOAD}})
+        cols = [
+            {'title': 'A', 'id': 'a', 'sType': 'string', 'visible': True, 'jsonxs': 'ansible_facts.evil'},
+            {'title': 'B', 'id': 'b', 'sType': 'string', 'visible': True,
+             'tpl': "<my-tag>${host['ansible_facts']['evil']}</my-tag>${'<my-raw>' | n}"},
+        ]
+        with open(os.path.join(self.dir, 'cols.conf'), 'w') as f:
+            f.write(repr(cols))
+        html = self.run_cli('-C', 'cols.conf')
+        self.assertEscaped(html)
+        page = PageParser(html)
+        self.assertEqual(page.text.count(PAYLOAD), 2)
+        self.assertIn('my-tag', page.tags)
+        self.assertIn('my-raw', page.tags)
+
+    def testHostnameInLinks(self):
+        """
+        A host name can't turn the link to its details into something else.
+        """
+        self.add_host('javascript:alert(1)', {'ansible_facts': {}})
+        self.run_cli('-t', 'html_fancy_split')
+        with open(os.path.join(self.dir, 'cmdb', 'index.html'), encoding='utf-8') as f:
+            page = PageParser(f.read())
+        self.assertIn('javascript%3Aalert%281%29.html', page.hrefs)
+
+
+if __name__ == '__main__':
+    unittest.main()

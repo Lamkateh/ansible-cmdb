@@ -1,10 +1,18 @@
 ## -*- coding: utf-8 -*-
+##
+## Facts come from the hosts themselves and can't be trusted, so every
+## expression in this file is HTML-escaped by default. Only use `| n`, which
+## turns that off, for output that is known to be safe.
+##
+<%page expression_filter="h"/>
 
 <%! from jsonxs import jsonxs %>
 <%! import datetime %>
 <%! import socket %>
 <%! import getpass %>
-<%! from ansiblecmdb.util import to_bool, static_text, static_data_uri %>
+<%! from ansiblecmdb.util import to_bool, to_js, static_text, static_data_uri %>
+<%! from markupsafe import Markup %>
+<%! from urllib.parse import quote %>
 <%! from mako.template import Template %>
 
 
@@ -237,7 +245,7 @@
     </style>
     % for script in scripts:
       % if static_url is None:
-    <script>${static_text(data_dir, script)}</script>
+    <script>${static_text(data_dir, script) | n}</script>
       % else:
     <script src="${static_url}/${script}"></script>
       % endif
@@ -390,7 +398,7 @@
   if (columnVisibility == null) {
     columnVisibility = {
       % for col in cols:
-        "${col["id"]}": ${str(col["visible"]).lower()},
+        ${to_js(col["id"]) | n}: ${str(col["visible"]).lower()},
       % endfor
     };
     localStorage.setItem("columnVisibility", JSON.stringify(columnVisibility));
@@ -406,7 +414,7 @@
         {
           "targets": [${loop.index}],
           "visible": ${str(col['visible']).lower()},
-          "sType": "${col['sType']}"
+          "sType": ${to_js(col['sType']) | n}
         },
       % endfor
     ],
@@ -511,8 +519,9 @@
 </%def>
 
 <%def name="col__cust_tpl(host, col, **kwargs)">
-  ## Special column function for custom columns that renders a string template
-  ${Template(col["tpl"]).render(host=host, jsonxs=jsonxs)}
+  ## Special column function for custom columns that renders a
+  ## string template. Expressions in it are escaped, unless it uses `| n`.
+  ${Template(col["tpl"], default_filters=['str', 'h']).render(host=host, jsonxs=jsonxs) | n}
 </%def>
 
 <%def name="col_name(host, **kwargs)">
@@ -525,7 +534,7 @@
   % if link_type == "anchor":
     <a href="#${jsonxs(host, 'name')}" class="${elem_class}">${jsonxs(host, "name")}</a>
   % elif link_type == "external":
-    <a href="${jsonxs(host, 'name')}.html" class="${elem_class}">${jsonxs(host, 'name')}</a>
+    <a href="${quote(jsonxs(host, 'name'))}.html" class="${elem_class}">${jsonxs(host, 'name')}</a>
   % else:
     ${jsonxs(host, "name")}
   % endif
@@ -536,7 +545,7 @@
 </%def>
 
 <%def name="col_groups(host, **kwargs)">
-  ${'<br>'.join(jsonxs(host, 'groups', default=''))}
+  ${Markup('<br>').join(jsonxs(host, 'groups', default=''))}
 </%def>
 
 <%def name="col_cust(host, **kwargs)">
@@ -567,11 +576,11 @@
     else:
       ipv4_addresses = jsonxs(host, 'ansible_facts.ansible_all_ipv4_addresses', default=[])
   %>
-  ${'<br>'.join(ipv4_addresses)}
+  ${Markup('<br>').join(ipv4_addresses)}
 </%def>
 
 <%def name="col_all_ip6(host, **kwargs)">
-  ${'<br>'.join(jsonxs(host, 'ansible_facts.ansible_all_ipv6_addresses', default=[]))}
+  ${Markup('<br>').join(jsonxs(host, 'ansible_facts.ansible_all_ipv6_addresses', default=[]))}
 </%def>
 
 <%def name="col_os(host, **kwargs)">
@@ -875,8 +884,8 @@
     <tr><th>Hostname</th><td>${jsonxs(host, 'ansible_facts.ansible_hostname',  default='')}</td></tr>
     <tr><th>Domain</th><td>${jsonxs(host, 'ansible_facts.ansible_domain',  default='')}</td></tr>
     <tr><th>FQDN</th><td>${jsonxs(host, 'ansible_facts.ansible_fqdn',  default='')}</td></tr>
-    <tr><th>All IPv4</th><td>${'<br>'.join(jsonxs(host, 'ansible_facts.ansible_all_ipv4_addresses', default=[]))}</td></tr>
-    <tr><th>All IPv6</th><td>${'<br>'.join(jsonxs(host, 'ansible_facts.ansible_all_ipv6_addresses', default=[]))}</td></tr>
+    <tr><th>All IPv4</th><td>${Markup('<br>').join(jsonxs(host, 'ansible_facts.ansible_all_ipv4_addresses', default=[]))}</td></tr>
+    <tr><th>All IPv6</th><td>${Markup('<br>').join(jsonxs(host, 'ansible_facts.ansible_all_ipv6_addresses', default=[]))}</td></tr>
   </table>
   % if jsonxs(host, 'ansible_facts.ansible_os_family', default='') != "Windows":
     <table class="net_overview">

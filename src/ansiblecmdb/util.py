@@ -1,5 +1,6 @@
 import base64
 import copy
+import json
 import mimetypes
 import os
 import shutil
@@ -116,3 +117,13 @@ def copy_static(data_dir, dest_dir):
         os.makedirs(dest_root, exist_ok=True)
         for name in files:
             shutil.copyfile(os.path.join(root, name), os.path.join(dest_root, name))
+
+
+def to_js(value):
+    """
+    Return `value` as a Javascript literal that's safe to use in a <script>.
+
+    >>> to_js('</script>')
+    '"\\\\u003c/script>"'
+    """
+    return json.dumps(value).replace('<', '\\u003c')

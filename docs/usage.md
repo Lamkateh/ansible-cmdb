@@ -532,6 +532,11 @@ consist of the following key/values:
   [])`. Alternatively (and recommended) is that you use `jsonxs` to access
   your info (and specify `default=...`). See the example above. **Optional**
 
+  The values of `${...}` expressions are HTML-escaped, since facts come from
+  the hosts and can't be trusted. HTML in the template itself is left alone. If
+  an expression has to output HTML, turn off escaping with `${... | n}`, and
+  escape any facts in it yourself with the `h` filter or `markupsafe.escape()`.
+
 Either `jsonxs` or `tpl` is required.
 
 Column sorting is handled by the [DataTables](https://datatables.net/)
