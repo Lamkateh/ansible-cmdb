@@ -56,7 +56,7 @@ dev = [
 Homepage = "https://github.com/Lamkateh/ansible-cmdb"
 Repository = "https://github.com/Lamkateh/ansible-cmdb"
 Issues = "https://github.com/Lamkateh/ansible-cmdb/issues"
-Documentation = "https://lamkateh.github.io/ansible-cmdb"
+"CI/CD" = "https://github.com/Lamkateh/ansible-cmdb/actions"
 
 [project.scripts]
 ansible-cmdb = "ansiblecmdb.cli:main"
