@@ -1,12 +1,14 @@
-import sys
-import os
-import json
-import subprocess
 import codecs
+import json
 import logging
-from . import ihateyaml
-import ansiblecmdb.util as util
+import os
+import subprocess
+import sys
+
 import ansiblecmdb.parser as parser
+import ansiblecmdb.util as util
+
+from . import ihateyaml
 
 
 def strip_exts(s, exts):

@@ -4,6 +4,7 @@ Custom Yaml library wrapper, because Yaml is a bag of shit.
 
 import yaml
 
+
 class StupidYAMLShit(yaml.SafeLoader):
     """
     FUCK PYYAML. This class overrides some insanely deep shit which took at

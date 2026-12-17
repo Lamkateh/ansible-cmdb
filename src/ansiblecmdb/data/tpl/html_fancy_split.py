@@ -1,10 +1,10 @@
 #!/usr/bin/env python
 
-import sys
-import os
 import codecs
-from mako.template import Template
+import os
+
 from mako.lookup import TemplateLookup
+
 
 def render(hosts, vars={}, tpl_dirs=[]):
     if not os.path.isdir('cmdb'):

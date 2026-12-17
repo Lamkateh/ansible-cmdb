@@ -1,8 +1,9 @@
-import os
-import importlib.util
 import importlib.machinery
-from mako.template import Template
+import importlib.util
+import os
+
 from mako.lookup import TemplateLookup
+from mako.template import Template
 
 
 class Render:

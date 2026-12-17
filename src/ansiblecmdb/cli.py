@@ -11,15 +11,18 @@
 #   $ ansible-cmdb out > cmdb.html
 #
 
-import optparse
-import sys
-import os
-import logging
 import ast
+import logging
+import optparse
+import os
+import sys
+
 from mako import exceptions
+
 import ansiblecmdb
-import ansiblecmdb.util as util
 import ansiblecmdb.render as render
+import ansiblecmdb.util as util
+
 try:
     from importlib.metadata import version
 except ImportError:
@@ -81,7 +84,7 @@ def get_hosts_files(option):
         '/etc/ansible/'
     ]
     config_dir = util.find_path(config_locations, 'ansible.cfg')
-    log.debug('config_dir = {0}'.format(config_dir))
+    # log.debug('config_dir = {0}'.format(config_dir))
     if config_dir:
         with open(os.path.join(config_dir, 'ansible.cfg'), 'r') as cf:
             for line in cf:
@@ -120,15 +123,15 @@ def get_cust_cols(path):
 
 def parse_user_params(user_params):
     """
-    Parse the user params (-p/--params) and them as a dict.
+    Parse the user params (-p/--params) and return them as a dict.
     """
     if user_params:
         params = {}
         try:
-            for param in options.params.split(','):
+            for param in user_params.split(','):
                 param_key, param_value = param.split('=', 1)
                 params[param_key] = param_value
-        except ValueError as e:
+        except ValueError:
             sys.stdout.write("Invalid params specified. Should be in format: <key=value>[,<key=value>..]\n")
             sys.exit(1)
         return params

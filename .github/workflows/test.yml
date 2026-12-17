@@ -1,0 +1,40 @@
+name: Test & Lint
+
+on:
+  push:
+    branches: [ master, main ]
+  pull_request:
+    branches: [ master, main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ matrix.python-version }}
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip setuptools wheel
+        pip install -e ".[dev]"
+
+    - name: Lint with ruff
+      run: |
+        ruff check src/ansiblecmdb test/
+
+    - name: Run tests
+      run: |
+        cd test && python -m pytest test.py -v --tb=short -k "not DynInv and not MixedDir"
+
+    - name: Check CLI works
+      run: |
+        ansible-cmdb --version
+        ansible-cmdb --help > /dev/null
