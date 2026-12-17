@@ -136,14 +136,15 @@ def parse_user_params(user_params):
         return {}
 
 
-if __name__ == "__main__":
+def main():
+    """Entry point for ansible-cmdb CLI."""
     log = get_logger()
     data_dir = get_data_dir()
     tpl_dir = os.path.join(data_dir, 'tpl')
     static_dir = os.path.join(data_dir, 'static')
-    version = version("ansible-cmdb")
+    version_str = version("ansible-cmdb")
 
-    parser = optparse.OptionParser(version="%prog v{0}".format(version))
+    parser = optparse.OptionParser(version="%prog v{0}".format(version_str))
     parser.set_usage(os.path.basename(sys.argv[0]) + " [option] <dir> > output.html")
     parser.add_option("-t", "--template", dest="template", action="store", default='html_fancy', help="Template to use. Default is 'html_fancy'")
     parser.add_option("-i", "--inventory", dest="inventory", action="store", default=None, help="Inventory to read extra info from")
@@ -186,7 +187,7 @@ if __name__ == "__main__":
     params = {
         'lib_dir': data_dir,  # Backwards compatibility for custom templates < ansible-cmdb v1.7
         'data_dir': data_dir,
-        'version': version,
+        'version': version_str,
         'log': log,
         'columns': None,
         'exclude_columns': None,
@@ -243,7 +244,7 @@ if __name__ == "__main__":
 """\
 You can report a bug on the issue tracker:
 
-  https://github.com/fboender/ansible-cmdb/issues
+  https://github.com/Lamkateh/ansible-cmdb/issues
 
 Please include the debugging output (-d switch) in the report!
 
@@ -253,3 +254,7 @@ remain confidential, you can send them to ferry.boender@gmail.com instead.
 """
         sys.stderr.write(debug_txt)
         sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
