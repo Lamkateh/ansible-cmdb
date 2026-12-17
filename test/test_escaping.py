@@ -102,8 +102,6 @@ class EscapingTestCase(unittest.TestCase):
         self.run_cli('-t', 'html_fancy_split')
         pages = [f for f in os.listdir(os.path.join(self.dir, 'cmdb')) if f.endswith('.html')]
         self.assertEqual(len(pages), 7)
-        # Pages of hosts without facts have no contents
-        pages.remove('dead.dev.local.html')
         for name in pages:
             with self.subTest(page=name):
                 with open(os.path.join(self.dir, 'cmdb', name), encoding='utf-8') as f:
