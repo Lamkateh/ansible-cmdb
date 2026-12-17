@@ -1,5 +1,8 @@
+import base64
 import copy
+import mimetypes
 import os
+import shutil
 import stat
 
 
@@ -83,3 +86,33 @@ def to_bool(s):
         return False
     else:
         raise ValueError("Can't cast '%s' to bool" % (s))
+
+
+def static_text(data_dir, path):
+    """
+    Return the contents of text file `path` from the static assets.
+    """
+    with open(os.path.join(data_dir, 'static', path), encoding='utf-8') as f:
+        return f.read()
+
+
+def static_data_uri(data_dir, path):
+    """
+    Return static asset `path` as a `data:` URI, for embedding in a page.
+    """
+    with open(os.path.join(data_dir, 'static', path), 'rb') as f:
+        contents = base64.b64encode(f.read()).decode('ascii')
+    return 'data:{};base64,{}'.format(mimetypes.guess_type(path)[0], contents)
+
+
+def copy_static(data_dir, dest_dir):
+    """
+    Copy the static assets to `dest_dir`. Only contents are copied, so that a
+    read-only installation doesn't result in read-only output.
+    """
+    src_dir = os.path.join(data_dir, 'static')
+    for root, _, files in os.walk(src_dir):
+        dest_root = os.path.join(dest_dir, os.path.relpath(root, src_dir))
+        os.makedirs(dest_root, exist_ok=True)
+        for name in files:
+            shutil.copyfile(os.path.join(root, name), os.path.join(dest_root, name))

@@ -5,6 +5,8 @@ import os
 
 from mako.lookup import TemplateLookup
 
+from ansiblecmdb.util import copy_static
+
 
 def render(hosts, vars={}, tpl_dirs=[]):
     if not os.path.isdir('cmdb'):
@@ -15,6 +17,9 @@ def render(hosts, vars={}, tpl_dirs=[]):
                             input_encoding='utf-8',
                             output_encoding='utf-8',
                             encoding_errors='replace')
+
+    # The pages load their assets from cmdb/static/, so they work offline
+    copy_static(vars['data_dir'], os.path.join('cmdb', 'static'))
 
     # Render host overview
     template = lookup.get_template('html_fancy_split_overview.tpl')

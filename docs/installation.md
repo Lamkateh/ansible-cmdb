@@ -30,6 +30,21 @@ You can also upgrade Ansible-cmdb through Pip:
 
     sudo pip install --upgrade ansible-cmdb
 
+### Without internet access (air-gapped)
+
+On a machine with internet access, the same operating system and architecture,
+and the same Python version as the target, build a wheel from a Git checkout
+and download its dependencies:
+
+    pip wheel --wheel-dir wheels .
+
+Copy the `wheels` directory to the target machine and install from it:
+
+    pip install --no-index --find-links wheels ansible-cmdb
+
+Ansible itself is only needed for the `--use-ansible-api` option. The generated
+HTML pages don't need network access either.
+
 ### Through distribution packages
 
 Get the package for your distribution from the [Releases

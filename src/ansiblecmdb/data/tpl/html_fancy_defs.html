@@ -4,7 +4,7 @@
 <%! import datetime %>
 <%! import socket %>
 <%! import getpass %>
-<%! from ansiblecmdb.util import to_bool %>
+<%! from ansiblecmdb.util import to_bool, static_text, static_data_uri %>
 <%! from mako.template import Template %>
 
 
@@ -116,7 +116,23 @@
 ##
 ## HTML fragments
 ##
-<%def name="html_header(title, local_js, res_url)">
+##
+## Pages must work without any network access, so nothing is ever loaded from a
+## CDN. By default all assets are embedded in the page. If `static_url` is
+## given, they are loaded from that (relative) URL instead.
+##
+## `local_js` and `res_url` are ignored. They only exist so that custom
+## templates based on older versions of html_fancy keep working.
+##
+<%def name="html_header(title, local_js=None, res_url=None, static_url=None)">
+  <%
+  def image_url(name):
+    if static_url is None:
+      return static_data_uri(data_dir, "images/" + name)
+    return static_url + "/images/" + name
+
+  scripts = ["js/jquery-3.7.1.min.js", "js/jquery.dataTables-1.13.11.min.js"]
+  %>
   <html>
   <head>
     <meta charset="UTF-8">
@@ -179,9 +195,9 @@
       #host_overview table { width: 100%; clear: both; }
       #host_overview tr { border-bottom: 1px solid #F0F0F0; }
       #host_overview tr:hover { background-color: #F0F0F0; }
-      #host_overview thead th { text-align: left; color: #707070; padding: 16px 0px 8px 16px; border-bottom: 1px solid #C0C0C0; font-weight: bold; cursor: pointer; background-repeat: no-repeat; background-position: center right; background-image: url("${res_url}/images/sort_both.png"); }
-      #host_overview thead th.sorting_desc { background-image: url("${res_url}/images/sort_desc.png"); }
-      #host_overview thead th.sorting_asc { background-image: url("${res_url}/images/sort_asc.png"); }
+      #host_overview thead th { text-align: left; color: #707070; padding: 16px 0px 8px 16px; border-bottom: 1px solid #C0C0C0; font-weight: bold; cursor: pointer; background-repeat: no-repeat; background-position: center right; background-image: url("${image_url('sort_both.png')}"); }
+      #host_overview thead th.sorting_desc { background-image: url("${image_url('sort_desc.png')}"); }
+      #host_overview thead th.sorting_asc { background-image: url("${image_url('sort_asc.png')}"); }
       #host_overview tbody td { color: #000000; padding: 8px 12px 8px 12px; }
       #host_overview tbody a { text-decoration: none; color: #005c9d; }
       #host_overview_tbl_filter { float: right; color: #808080; padding-bottom: 32px; }
@@ -219,9 +235,13 @@
       #hosts table.net_overview { margin: 16px 0px 16px 0px; }
       #hosts .error { color: #FF0000; }
     </style>
-    <!-- DataTables assets (embedded locally to avoid external dependencies) -->
-    <script type="text/javascript" charset="utf8" src="${res_url}/js/jquery-1.10.2.min.js"></script>
-    <script type="text/javascript" charset="utf8" src="${res_url}/js/jquery.dataTables.js"></script>
+    % for script in scripts:
+      % if static_url is None:
+    <script>${static_text(data_dir, script)}</script>
+      % else:
+    <script src="${static_url}/${script}"></script>
+      % endif
+    % endfor
   </head>
   <body>
 </%def>
@@ -574,7 +594,7 @@
 <%def name="col_cpu_type(host, **kwargs)">
   <% cpu_type = jsonxs(host, 'ansible_facts.ansible_processor', default=0)%>
   % if isinstance(cpu_type, list) and len(cpu_type) > 0:
-    <a href="https://www.cpubenchmark.net/cpu.php?cpu=${ cpu_type[-1] }">${ cpu_type[-1] }</a>
+    ${ cpu_type[-1] }
   % endif
 </%def>
 
@@ -808,7 +828,7 @@
     <tr><th>Virtualization role</th><td>${jsonxs(host, 'ansible_facts.ansible_virtualization_role',  default='')}</td></tr>
     <tr><th>Virtualization type</th><td>${jsonxs(host, 'ansible_facts.ansible_virtualization_type',  default='')}</td></tr>
     <tr><th>Machine</th><td>${jsonxs(host, 'ansible_facts.ansible_machine',  default='')}</td></tr>
-    <tr><th>Processor type</th><td><a href="https://www.cpubenchmark.net/cpu.php?cpu=${jsonxs(host, 'ansible_facts.ansible_processor[-1]',  default='')}">${jsonxs(host, 'ansible_facts.ansible_processor[-1]',  default='')}</a></td></tr>
+    <tr><th>Processor type</th><td>${jsonxs(host, 'ansible_facts.ansible_processor[-1]',  default='')}</td></tr>
     <tr><th>Processor count</th><td>${jsonxs(host, 'ansible_facts.ansible_processor_count',  default='')}</td></tr>
     <tr><th>Processor cores</th><td>${jsonxs(host, 'ansible_facts.ansible_processor_cores',  default='')}</td></tr>
     <tr><th>Processor threads per core</th><td>${jsonxs(host, 'ansible_facts.ansible_processor_threads_per_core',  default='')}</td></tr>

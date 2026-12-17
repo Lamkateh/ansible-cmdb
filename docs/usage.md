@@ -149,10 +149,10 @@ specified using the `-p` or `--parameter` option to `ansible-cmdb`. Multiple
 parameters may be specified by separating them with commas. There must be *no*
 spaces in the parameters.
 
-For example, to specify the `html_fancy` template with local Javascript
-libraries and closed trees:
+For example, to specify the `html_fancy` template with closed trees and
+without unreachable hosts:
 
-    ansible-cmdb -t html_fancy -p local_js=1,collapsed=1 out > overview.html
+    ansible-cmdb -t html_fancy -p collapsed=1,skip_empty=1 out > overview.html
 
 
 ## Available templates
@@ -177,14 +177,16 @@ away.
 
 It takes optional parameters:
 
-* `local_js=0|1`: Load resources from local disk (default=`0`). If set, will
-  load resources from the local disk instead of over the network.
 * `collapsed=0|1`: Controls whether host information is collapsed by default
   or not. A value of `1` will collapse all host information by default
   (default='0').
 * `host_details=0|1`: Render host details or not. (default=`1`)
 * `skip_empty=0|1`: Skip hosts for which no facts were gathered (unreachable,
   etc). (default=`0`).
+
+The output is a single self-contained file that works without network access.
+The `local_js` parameter from older versions is still accepted, but no longer
+has any effect.
 
 **html_fancy_split**:
 
@@ -198,6 +200,9 @@ Usage:
     ansible-cmdb -t html_fancy_split -i hosts out/ 
 
 It accepts the same parameters as the `html_fancy` template.
+
+The pages load their Javascript and images from `cmdb/static/`, so always copy
+the entire `cmdb/` directory. No network access is required.
 
 **sql**:
 
