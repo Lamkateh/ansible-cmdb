@@ -2,7 +2,6 @@ import sys
 import unittest
 import os
 
-sys.path.insert(0, os.path.realpath('../lib'))
 sys.path.insert(0, os.path.realpath('../src'))
 import ansiblecmdb
 

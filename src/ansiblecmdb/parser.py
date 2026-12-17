@@ -3,11 +3,7 @@ import re
 import json
 import traceback
 import logging
-if sys.version_info[0] == 2:
-    # Python 2.x shlex doesn't support unicode
-    import ushlex as shlex
-else:
-    import shlex
+import shlex
 from . import ihateyaml
 
 
@@ -115,7 +111,7 @@ class HostsParser(object):
         Returns:
             ('children', 'prod')
         """
-        m = re.match("\[(.*)\]", line)
+        m = re.match(r"\[(.*)\]", line)
         group_def = m.groups()[0]
         if ':' in group_def:
             group_name, group_type = group_def.split(':')

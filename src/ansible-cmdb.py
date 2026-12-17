@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
 # ansible_cmd
 #
@@ -24,16 +24,7 @@ try:
     from importlib.metadata import version
 except ImportError:
     # Backport for Python < 3.8
-    from importlib_metadata import version
-
-
-# Verify Python version
-if sys.version_info < (2, 7):
-    sys.stderr.write(
-        "Ansible-cmdb requires Python v2.7+. You are running {}. Support for "
-        "Python v2.6 supported ended October 2013. You should upgrade to a "
-        "newer version.\n".format(sys.version))
-    sys.exit(1)
+    from importlib.metadata import version
 
 
 def get_logger():
@@ -232,15 +223,10 @@ if __name__ == "__main__":
         sys.stderr.write("Template '{0}' not found at any of \n  {1}\n".format(options.template, "\n  ".join(renderer.tpl_possibilities)))
         sys.exit(1)
 
-    # Make sure we always output in UTF-8, regardless of the user's locale /
-    # terminal encoding. This is different in Python 2 and 3.
     try:
         output = renderer.render(ansible.get_hosts(), params)
         if output:
-            if sys.version_info[0] == 3:
-                sys.stdout.buffer.write(output.lstrip())
-            else:
-                sys.stdout.write(output.lstrip())
+            sys.stdout.buffer.write(output.lstrip())
     except Exception as err:
         full_err = exceptions.text_error_template().render().replace("\n", "\n    ")
         debug_cmd = "{0} -d {1}".format(sys.argv[0], ' '.join(sys.argv[1:]))
