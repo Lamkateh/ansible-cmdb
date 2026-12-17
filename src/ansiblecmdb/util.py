@@ -27,7 +27,7 @@ def deepupdate(target, src, overwrite=True):
     Examples:
     >>> t = {'name': 'Ferry', 'hobbies': ['programming', 'sci-fi']}
     >>> deepupdate(t, {'hobbies': ['gaming']})
-    >>> print t
+    >>> print(t)
     {'name': 'Ferry', 'hobbies': ['programming', 'sci-fi', 'gaming']}
     """
     for k, v in src.items():

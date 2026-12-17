@@ -16,18 +16,13 @@ import logging
 import optparse
 import os
 import sys
+from importlib.metadata import version
 
 from mako import exceptions
 
 import ansiblecmdb
 import ansiblecmdb.render as render
 import ansiblecmdb.util as util
-
-try:
-    from importlib.metadata import version
-except ImportError:
-    # Backport for Python < 3.8
-    from importlib.metadata import version
 
 
 def get_logger():
@@ -84,7 +79,7 @@ def get_hosts_files(option):
         '/etc/ansible/'
     ]
     config_dir = util.find_path(config_locations, 'ansible.cfg')
-    # log.debug('config_dir = {0}'.format(config_dir))
+    logging.getLogger().debug('config_dir = {0}'.format(config_dir))
     if config_dir:
         with open(os.path.join(config_dir, 'ansible.cfg'), 'r') as cf:
             for line in cf:
@@ -257,8 +252,8 @@ You can report a bug on the issue tracker:
 Please include the debugging output (-d switch) in the report!
 
 If you can, also include the hosts file and the facts file for the last host
-that rendered properly ('Rendering host...' in the output. If these files must
-remain confidential, you can send them to ferry.boender@gmail.com instead.
+that rendered properly ('Rendering host...' in the output). Remove any
+confidential information from them first.
 """
         sys.stderr.write(debug_txt)
         sys.exit(1)

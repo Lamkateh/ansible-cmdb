@@ -1,7 +1,9 @@
 FORK INFORMATIONS
 =================
 
-This is a modernized fork of the original ansible-cmdb project. It includes:
+This is a modernized fork of the original
+[ansible-cmdb](https://github.com/fboender/ansible-cmdb) project by Ferry
+Boender. It includes:
 
 * Python 3.12+ compatibility
 * Modernized packaging (pyproject.toml, setuptools)
