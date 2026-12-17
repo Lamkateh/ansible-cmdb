@@ -438,7 +438,10 @@
     $('#filter_link').remove();
     if (table.search() == "") {
     } else {
-      $('#host_overview_tbl_filter label').after('<span id="filter_link">&nbsp; <a title="Direct link to search" href="?search='+table.search()+'">&nbsp;</a></span>');
+      // The search term can come from the URL, so never insert it as HTML
+      var filterLink = $('<span id="filter_link">&nbsp; <a title="Direct link to search">&nbsp;</a></span>');
+      filterLink.find('a').attr('href', '?search=' + encodeURIComponent(table.search()));
+      $('#host_overview_tbl_filter label').after(filterLink);
     }
   } );
 
