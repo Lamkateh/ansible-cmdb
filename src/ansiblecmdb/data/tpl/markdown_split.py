@@ -1,6 +1,5 @@
 #!/usr/bin/env python
 
-import codecs
 import os
 
 from mako.lookup import TemplateLookup
@@ -20,7 +19,7 @@ def render(hosts, vars={}, tpl_dirs=[]):
     template = lookup.get_template('markdown_split_overview.tpl')
     out_file = os.path.join('cmdb', 'overview.md')
     output = template.render(hosts=hosts, **vars).lstrip().decode('utf8')
-    with codecs.open(out_file, 'w', encoding='utf8') as f:
+    with open(out_file, 'w', encoding='utf-8', newline='') as f:
         f.write(output)
 
     # Render host details
@@ -28,5 +27,5 @@ def render(hosts, vars={}, tpl_dirs=[]):
     for hostname, host in sorted(hosts.items()):
         out_file = os.path.join('cmdb', '{0}.md'.format(hostname))
         output = template.render(hostname=hostname, host=host, **vars).lstrip().decode('utf8')
-        with codecs.open(out_file, 'w', encoding='utf8') as f:
+        with open(out_file, 'w', encoding='utf-8', newline='') as f:
             f.write(output)

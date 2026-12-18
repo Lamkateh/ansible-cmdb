@@ -1,7 +1,6 @@
 import os
 
 from ansible.inventory.manager import InventoryManager
-from ansible.module_utils._text import to_bytes
 from ansible.parsing.dataloader import DataLoader
 from ansible.parsing.vault import VaultSecret
 from ansible.vars.manager import VariableManager
@@ -24,7 +23,7 @@ class AnsibleViaAPI(Ansible):
         loader = DataLoader()
         vault_pass = os.environ.get("ANSIBLE_VAULT_PASSWORD", "")
         if vault_pass:
-            loader.set_vault_secrets([('default', VaultSecret(_bytes=to_bytes(vault_pass)))])
+            loader.set_vault_secrets([('default', VaultSecret(_bytes=vault_pass.encode('utf-8', 'surrogateescape')))])
         inventory = InventoryManager(loader=loader, sources=self.inventory_paths)
         variable_manager = VariableManager(loader=loader, inventory=inventory)
 
