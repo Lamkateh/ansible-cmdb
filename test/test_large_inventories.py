@@ -13,6 +13,7 @@ import sys
 import unittest
 
 import ansiblecmdb.util
+from ansiblecmdb.facts import is_pseudo_mount
 
 EXAMPLE_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'example')
 LAZY_RE = re.compile(
@@ -97,6 +98,30 @@ class LargeInventoryTestCase(unittest.TestCase):
 
     def testCompressIsSmaller(self):
         self.assertLess(len(render('compress=1')), len(render('compact=1')) * 0.8)
+
+    def testSkipPseudoMounts(self):
+        def mounts(html):
+            """Return the mounts in the overview, and the rest of the page"""
+            overview, details = html.split('<div id="hosts">')
+            return re.findall(r'</span> (/\S*) <span class="usage_detail">', overview), details
+
+        before, details_before = mounts(self.default)
+        after, details_after = mounts(render('skip_pseudo_mounts=1'))
+        self.assertIn('/var/xen/xc-install', before)
+        self.assertNotIn('/var/xen/xc-install', after)
+        self.assertEqual(before.count('/'), after.count('/'))
+        self.assertIn('/boot', after)
+        self.assertEqual(without_timestamp(details_after), without_timestamp(details_before))
+
+    def testPseudoMount(self):
+        for mount, expected in (
+                ({'mount': '/snap/core/1', 'fstype': 'squashfs'}, True),
+                ({'mount': '/', 'fstype': 'overlay'}, False),
+                ({'mount': '/srv', 'fstype': 'ext4'}, False),
+                ({'mount': '/srv', 'fstype': ['tmpfs']}, False),
+                ({'mount': '/srv'}, False)):
+            with self.subTest(mount=mount):
+                self.assertEqual(is_pseudo_mount(mount), expected)
 
 
 if __name__ == '__main__':

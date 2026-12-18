@@ -216,6 +216,9 @@ It takes optional parameters:
   Implies `compact`. (default=`0`)
 * `compress=0|1`: Like `lazy`, and also store the host details compressed in
   the page. Implies `lazy`. (default=`0`)
+* `skip_pseudo_mounts=0|1`: Leave out mounts that say nothing about disk usage
+  from the "Disk usage" column, such as snaps (`squashfs`), `overlay` and
+  `tmpfs`. The host details still list them. (default=`0`)
 
 See [Large inventories](#large-inventories) for when to use `compact`, `lazy`
 and `compress`.
@@ -278,6 +281,11 @@ Measured with 1000 hosts of about 90 KB of facts each, in Chromium:
 | `compact=1`  | 143 MB | 9 s, 1 GB RAM    | did not open       |
 | `lazy=1`     | 151 MB | 10 s, 1 GB RAM   | 15 s               |
 | `compress=1` | 26 MB  | 12 s, 0.6 GB RAM | 8 s                |
+
+If your hosts have many snaps or containers, add `skip_pseudo_mounts=1`. The
+"Disk usage" column has a bar for each mount, even if the column is hidden. With
+the hosts above, which have 39 snaps each, this reduces the size with
+`compress=1` from 26 MB to 14 MB, and makes the page open three times faster.
 
 With `lazy` or `compress`:
 

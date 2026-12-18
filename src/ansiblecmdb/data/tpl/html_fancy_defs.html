@@ -11,7 +11,7 @@
 <%! import socket %>
 <%! import getpass %>
 <%! from ansiblecmdb.util import to_bool, to_js, static_text, static_data_uri, html_tree, lazy_payload %>
-<%! from ansiblecmdb.facts import iface_info, iface_networks %>
+<%! from ansiblecmdb.facts import iface_info, iface_networks, is_pseudo_mount %>
 <%! from markupsafe import Markup %>
 <%! from urllib.parse import quote %>
 <%! from mako.template import Template %>
@@ -834,8 +834,12 @@ ${html_tree(d, sort=sort)}\
   % endtry
 </%def>
 
-<%def name="col_disk_usage(host, **kwargs)">
-  % for i in jsonxs(host, 'ansible_facts.ansible_mounts', default=[]):
+<%def name="col_disk_usage(host, **kwargs)"><%
+  mounts = jsonxs(host, 'ansible_facts.ansible_mounts', default=[])
+  if to_bool(context.get('skip_pseudo_mounts', '0')):
+    mounts = [mount for mount in mounts if not is_pseudo_mount(mount)]
+  %>
+  % for i in mounts:
     % try:
       <%
         try:
