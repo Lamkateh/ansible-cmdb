@@ -1,6 +1,6 @@
 ## Requirements
 
-Ansible-cmdb requires **Python 3.9 or newer**. Ansible itself is only needed
+Ansible-cmdb requires **Python 3.10 or newer**. Ansible itself is only needed
 for the `--use-ansible-api` option.
 
 It should work on any system that can run Python, including BSD, Linux,

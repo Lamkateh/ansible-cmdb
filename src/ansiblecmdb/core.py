@@ -1,4 +1,3 @@
-import codecs
 import logging
 import os
 import subprocess
@@ -152,11 +151,11 @@ class Ansible(object):
                 path = os.path.join(inventory_path, fname)
                 if os.path.isdir(path):
                     continue
-                with codecs.open(path, 'r', encoding='utf8') as f:
+                with open(path, 'r', encoding='utf-8') as f:
                     hosts_contents += f.readlines()
         else:
             self.log.debug("Inventory path {} is a file. Reading as inventory.".format(inventory_path))
-            with codecs.open(inventory_path, 'r', encoding='utf8') as f:
+            with open(inventory_path, 'r', encoding='utf-8') as f:
                 hosts_contents = f.readlines()
 
         # Parse inventory and apply it to the hosts
@@ -206,16 +205,16 @@ class Ansible(object):
         """
         # Check for ansible-vault files, because they're valid yaml for
         # some reason... (psst, the reason is that yaml sucks)
-        first_line = open(path, 'r').readline()
-        if first_line.startswith('$ANSIBLE_VAULT'):
+        with open(path, 'rb') as f:
+            first_line = f.readline()
+        if first_line.startswith(b'$ANSIBLE_VAULT'):
             self.log.warning("Skipping encrypted vault file {0}".format(path))
             return
 
         try:
             self.log.debug("Reading host vars from {}".format(path))
-            f = codecs.open(path, 'r', encoding='utf8')
-            invars = ihateyaml.safe_load(f)
-            f.close()
+            with open(path, 'r', encoding='utf-8') as f:
+                invars = ihateyaml.safe_load(f)
         except Exception as err:
             # Just catch everything because yaml...
             self.log.warning("Yaml couldn't load '{0}'. Skipping. Error was: {1}".format(path, err))
@@ -259,9 +258,8 @@ class Ansible(object):
 
                 try:
                     self.log.debug("Reading group vars from {}".format(full_path))
-                    f = codecs.open(full_path, 'r', encoding='utf8')
-                    invars = ihateyaml.safe_load(f)
-                    f.close()
+                    with open(full_path, 'r', encoding='utf-8') as f:
+                        invars = ihateyaml.safe_load(f)
                 except Exception as err:
                     # Just catch everything because yaml...
                     self.log.warning("Yaml couldn't load '{0}' because '{1}'. Skipping".format(full_path, err))
@@ -297,7 +295,7 @@ class Ansible(object):
             hostname = fname
 
             try:
-                with codecs.open(os.path.join(fact_dir, fname), 'r', encoding='utf8') as fd:
+                with open(os.path.join(fact_dir, fname), 'r', encoding='utf-8') as fd:
                     x = facts.parse(fd.read(), hostname, fact_cache=fact_cache)
                 self.update_host(hostname, x)
                 self.update_host(hostname, {'name': hostname})
