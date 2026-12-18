@@ -1,5 +1,6 @@
 import base64
 import copy
+import gzip
 import json
 import math
 import mimetypes
@@ -7,6 +8,8 @@ import os
 import re
 import shutil
 import stat
+
+from markupsafe import Markup, escape
 
 
 def is_executable(path):
@@ -136,6 +139,79 @@ def to_js(value):
     '"\\\\u003c/script>"'
     """
     return json.dumps(value).replace('<', '\\u003c')
+
+
+def html_tree(value, sort=False):
+    """
+    Return `value` as nested HTML tables, with every key and value escaped.
+
+    The result is the same as the `r_dict` and `r_list` defs in
+    html_fancy_defs.html, without their indentation. That indentation is most
+    of the output for large inventories, and rendering in Python is a lot
+    faster than through Mako defs.
+
+    >>> print(html_tree({'b': [1, '<x>'], 'a': {'c': None}}, sort=True))
+    <table><tr><th>a</th><td><table><tr><th>c</th><td>None</td></tr></table></td></tr><tr><th>b</th><td>1 &lt;x&gt;</td></tr></table>
+    """
+    out = []
+
+    def r_list(items):
+        if sort is True:
+            try:
+                items = sorted(items)
+            except TypeError:
+                pass
+        # Items are separated by whitespace, like the r_list def does
+        for i, item in enumerate(items):
+            if i:
+                out.append(' ')
+            r_value(item)
+
+    def r_dict(d):
+        keys = sorted(d.keys()) if sort is True else d.keys()
+        out.append('<table>')
+        for k in keys:
+            out.append('<tr><th>')
+            out.append(escape(str(k)))
+            out.append('</th><td>')
+            r_value(d[k])
+            out.append('</td></tr>')
+        out.append('</table>')
+
+    def r_value(v):
+        # Exact type checks, like the r_dict and r_list defs
+        if type(v) is list:
+            r_list(v)
+        elif type(v) is dict:
+            r_dict(v)
+        else:
+            out.append(escape(str(v)))
+
+    if type(value) is list:
+        r_list(value)
+    else:
+        r_dict(value)
+    return Markup(''.join(out))
+
+
+def lazy_payload(html, compress=False):
+    """
+    Return the HTML fragment `html` as text that can go in a <script> element,
+    so the browser stores it without parsing it. The page turns it back into
+    HTML with the `cmdbDecode` Javascript function in html_fancy_defs.html.
+
+    The text of a <script> ends at `</script` and changes meaning after `<!--`,
+    so a backslash is added after each `<` that starts one of those. Facts are
+    escaped, so the fragment has no other `<\\` that could be confused with
+    them. With `compress`, the fragment is gzipped and base64 encoded instead.
+
+    >>> lazy_payload('<p><!-- x --></script></p>')
+    '<p><\\\\!-- x --><\\\\/script><\\\\/p>'
+    """
+    if compress:
+        data = gzip.compress(str(html).encode('utf-8'), compresslevel=9, mtime=0)
+        return base64.b64encode(data).decode('ascii')
+    return str(html).replace('</', '<\\/').replace('<!', '<\\!')
 
 
 def sql_str(value):

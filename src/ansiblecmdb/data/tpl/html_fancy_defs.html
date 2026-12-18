@@ -10,12 +10,30 @@
 <%! import datetime %>
 <%! import socket %>
 <%! import getpass %>
-<%! from ansiblecmdb.util import to_bool, to_js, static_text, static_data_uri %>
+<%! from ansiblecmdb.util import to_bool, to_js, static_text, static_data_uri, html_tree, lazy_payload %>
 <%! from ansiblecmdb.facts import iface_info, iface_networks %>
 <%! from markupsafe import Markup %>
 <%! from urllib.parse import quote %>
 <%! from mako.template import Template %>
 
+
+##
+## Options for large inventories. They are off by default, which keeps the
+## output as it has always been.
+##
+## * `compact=1`: render fact tables without indentation (see html_tree()).
+## * `lazy=1`: store each host's details as text, and only turn them into HTML
+##   when they come into view. Implies `compact`.
+## * `compress=1`: also gzip the stored details. Implies `lazy`.
+##
+
+<%def name="lazy_mode()"><%
+  return to_bool(context.get('lazy', '0')) or to_bool(context.get('compress', '0'))
+%></%def>
+
+<%def name="compact_output()"><%
+  return to_bool(context.get('compact', '0')) or lazy_mode()
+%></%def>
 
 ##
 ## Column definitions
@@ -72,6 +90,10 @@
 ##
 
 <%def name="r_list(l, sort=False)">
+  % if compact_output():
+${html_tree(l, sort=sort)}\
+  <% return '' %>
+  % endif
   <%
     if sort is True:
       try:
@@ -92,6 +114,10 @@
 </%def>
 
 <%def name="r_dict(d, sort=False)">
+  % if compact_output():
+${html_tree(d, sort=sort)}\
+  <% return '' %>
+  % endif
   <%
     keys = d.keys()
     if sort is True:
@@ -354,7 +380,20 @@
   % if skip_empty is False or 'ansible_facts' in host:
     <a name="${host['name']}"></a>
     <h3 class="toggle-collapse ${collapsed_host_class}" id="${host['name']}" data-host-name="${host['name']}">${host['name']}</h3>
+    % if lazy_mode() and not is_split:
+      ## The details are only turned into HTML when they come into view (see
+      ## js_lazy_details()), so the browser doesn't have to build all of them
+      ## when the page loads.
+      <div class="collapsable lazy ${collapsed_host_class}" style="min-height: 1px"><script type="text/x-cmdb-details" data-compressed="${'1' if to_bool(context.get('compress', '0')) else '0'}">${lazy_payload(capture(html_host_detail_body, host, collapsed_class, collapse_toggle_text), compress=to_bool(context.get('compress', '0'))) | n}</script></div>
+    % else:
     <div class="collapsable ${collapsed_host_class}">
+<% html_host_detail_body(host, collapsed_class, collapse_toggle_text) %>\
+    </div>
+    % endif
+  % endif
+</%def>
+
+<%def name="html_host_detail_body(host, collapsed_class, collapse_toggle_text)">\
       <a class="toggle-all" href="">${collapse_toggle_text}</a>
       % if 'ansible_facts' not in host:
         <p>No host information collected</p>
@@ -375,8 +414,6 @@
         <% host_network(host, collapsed_class) %>
         <% host_storage(host, collapsed_class) %>
       % endif
-    </div>
-  % endif
 </%def>
 
 ##
@@ -499,6 +536,136 @@
     } else {
       $(this).text("Open all");
       $(this).siblings('.uncollapsed').each(function(item) {
+        $(this).addClass('collapsed');
+        $(this).removeClass('uncollapsed');
+        $(this).next().toggleClass('collapsed');
+      });
+    }
+  });
+</%def>
+
+<%def name="js_lazy_details()">
+  // With the lazy option, each host's details are stored as text in a
+  // <script> element (see html_host_detail()), which the browser doesn't
+  // parse. They are turned into HTML when they come close to the visible part
+  // of the page, or when they are opened.
+  function cmdbDecode(script) {
+    var text = script.textContent;
+    if (script.getAttribute('data-compressed') !== '1') {
+      // Undo the backslashes that lazy_payload() adds to the text
+      return Promise.resolve(text.replace(/<\\/g, '<'));
+    }
+    if (typeof DecompressionStream === 'undefined') {
+      return Promise.reject(new Error(
+        'This browser can not decompress the host details. Use a more ' +
+        'recent browser, or generate this page without compress=1.'));
+    }
+    var bytes = Uint8Array.from(atob(text), function (c) { return c.charCodeAt(0); });
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Response(stream).text();
+  }
+
+  function cmdbRender(div) {
+    var script = div.querySelector('script[type="text/x-cmdb-details"]');
+    if (!script) {
+      return Promise.resolve();
+    }
+    return cmdbDecode(script).then(function (html) {
+      div.innerHTML = html;
+    }, function (err) {
+      var msg = $('<p class="error"></p>').text(err.message);
+      $(div).empty().append(msg);
+    });
+  }
+
+  // Details within this distance of the visible part of the page are rendered.
+  var lazyMargin = 1000;
+  var lazyDetails = document.querySelectorAll('#hosts div.lazy');
+
+  if (!('IntersectionObserver' in window)) {
+    lazyDetails.forEach(cmdbRender);
+  } else {
+    // Details that the observer reports as close to the visible part of the
+    // page. Rendering one of them moves the others, often far away, so they
+    // are rendered one at a time, closest first, and only if they are still
+    // close by then.
+    var lazyNear = new Set();
+    var lazyBusy = false;
+
+    function lazyDistance(div) {
+      var rect = div.getBoundingClientRect();
+      if (rect.bottom < 0) {
+        return -rect.bottom;
+      }
+      return Math.max(0, rect.top - window.innerHeight);
+    }
+
+    function lazyNext() {
+      if (lazyBusy) {
+        return;
+      }
+      var best = null, bestDistance = Infinity;
+      lazyNear.forEach(function (div) {
+        var distance = lazyDistance(div);
+        if (distance < bestDistance) {
+          best = div;
+          bestDistance = distance;
+        }
+      });
+      if (best === null) {
+        return;
+      }
+      lazyNear.delete(best);
+      if (bestDistance > lazyMargin) {
+        // Moved away. Observing it again makes the observer report where it
+        // is now, and again whenever that changes.
+        lazyObserver.unobserve(best);
+        lazyObserver.observe(best);
+        lazyNext();
+        return;
+      }
+      lazyObserver.unobserve(best);
+      lazyBusy = true;
+      cmdbRender(best).then(function () {
+        lazyBusy = false;
+        requestAnimationFrame(lazyNext);
+      });
+    }
+
+    // Hidden (collapsed) details never intersect, so they are rendered when
+    // they are opened.
+    var lazyObserver = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          lazyNear.add(entry.target);
+        } else {
+          lazyNear.delete(entry.target);
+        }
+      });
+      lazyNext();
+    }, {rootMargin: lazyMargin + 'px 0px'});
+    lazyDetails.forEach(function (div) { lazyObserver.observe(div); });
+  }
+
+  // The same as js_ev_collapse(), but for elements that are added later.
+  $('#hosts').on('click', '.toggle-collapse', function (e) {
+    $(this).toggleClass('collapsed');
+    $(this).toggleClass('uncollapsed');
+    $(this).next().toggleClass('collapsed');
+  });
+
+  $('#hosts').on('click', 'a.toggle-all', function (e) {
+    e.preventDefault();
+    if ($(this).text() == "Open all") {
+      $(this).siblings('.collapsed').each(function (item) {
+        $(this).addClass('uncollapsed');
+        $(this).removeClass('collapsed');
+        $(this).next().toggleClass('collapsed');
+      });
+      $(this).text("Close all");
+    } else {
+      $(this).text("Open all");
+      $(this).siblings('.uncollapsed').each(function (item) {
         $(this).addClass('collapsed');
         $(this).removeClass('uncollapsed');
         $(this).next().toggleClass('collapsed');

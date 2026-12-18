@@ -34,7 +34,11 @@ if host_details is False:
 <script>
 $(document).ready( function () {
   <% js_init_host_overview(cols) %>
+  % if lazy_mode():
+  <% js_lazy_details() %>
+  % else:
   <% js_ev_collapse() %>
+  % endif
 
   // Show host name in header bar when scrolling
   $( window ).scroll(function() {

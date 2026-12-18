@@ -1,0 +1,103 @@
+"""
+The compact, lazy and compress options of html_fancy make the page smaller and
+faster to open. They must show the same thing as the default output, and must
+leave the default output alone.
+"""
+import base64
+import doctest
+import gzip
+import os
+import re
+import subprocess
+import sys
+import unittest
+
+import ansiblecmdb.util
+
+EXAMPLE_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'example')
+LAZY_RE = re.compile(
+    r'<div class="collapsable lazy ([a-z]+)" style="min-height: 1px">'
+    r'<script type="text/x-cmdb-details" data-compressed="([01])">(.*?)</script></div>',
+    re.S)
+
+
+def render(params=None):
+    cmd = [sys.executable, '-m', 'ansiblecmdb.cli', '-q', '-i', os.path.join(EXAMPLE_DIR, 'hosts')]
+    if params:
+        cmd += ['-p', params]
+    cmd.append(os.path.join(EXAMPLE_DIR, 'out'))
+    # The order of groups and hosts depends on the hash seed
+    env = dict(os.environ, PYTHONHASHSEED='0')
+    result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, check=True)
+    return result.stdout.decode('utf-8')
+
+
+def decode(payload, compressed):
+    if compressed == '1':
+        return gzip.decompress(base64.b64decode(payload)).decode('utf-8')
+    return payload.replace('<\\', '<')
+
+
+def unlazy(html):
+    """
+    Put the stored host details back in the page, like the browser does.
+    """
+    return LAZY_RE.sub(
+        lambda m: '<div class="collapsable {}">{}</div>'.format(m.group(1), decode(m.group(3), m.group(2))),
+        html)
+
+
+def without_timestamp(html):
+    return re.sub(r'Generated on <span class="detail">[^<]*<', '<', html)
+
+
+def visible(html):
+    """
+    Remove what differs between the options without changing what is shown:
+    the timestamp, the Javascript and whitespace.
+    """
+    html = without_timestamp(html)
+    html = re.sub(r'<script>\s*\$\(document\).*?</script>', '', html, flags=re.S)
+    html = re.sub(r'\s+', ' ', html)
+    return re.sub(r' ?(<[^>]*>) ?', r'\1', html)
+
+
+class LargeInventoryTestCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.default = render()
+
+    def testDocs(self):
+        failed, tested = doctest.testmod(ansiblecmdb.util)
+        self.assertEqual(failed, 0)
+
+    def testDefaultUnchanged(self):
+        self.assertNotIn('x-cmdb-details', self.default)
+        self.assertNotIn('cmdbDecode', self.default)
+        self.assertEqual(without_timestamp(render('compact=0,lazy=0,compress=0')),
+                         without_timestamp(self.default))
+
+    def testCompact(self):
+        compact = render('compact=1')
+        self.assertLess(len(compact), len(self.default) * 0.8)
+        self.assertEqual(visible(compact), visible(self.default))
+
+    def testLazy(self):
+        for params, compressed in (('lazy=1', '0'), ('compress=1', '1'), ('lazy=1,compress=1', '1')):
+            with self.subTest(params=params):
+                html = render(params)
+                details = LAZY_RE.findall(html)
+                self.assertEqual(len(details), self.default.count('<h3 class="toggle-collapse'))
+                for _, flag, payload in details:
+                    self.assertEqual(flag, compressed)
+                    # Nothing in the stored text can end or change the <script>
+                    self.assertNotRegex(payload, r'(?i)</script|<!--')
+                self.assertIn('cmdbDecode', html)
+                self.assertEqual(visible(unlazy(html)), visible(self.default))
+
+    def testCompressIsSmaller(self):
+        self.assertLess(len(render('compress=1')), len(render('compact=1')) * 0.8)
+
+
+if __name__ == '__main__':
+    unittest.main()
