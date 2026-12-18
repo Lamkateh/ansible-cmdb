@@ -12,6 +12,7 @@
 <%! import getpass %>
 <%! from ansiblecmdb.util import to_bool, to_js, static_text, static_data_uri, html_tree, lazy_payload %>
 <%! from ansiblecmdb.facts import iface_info, iface_networks, is_pseudo_mount %>
+<%! from ansiblecmdb import summary as stats %>
 <%! from markupsafe import Markup %>
 <%! from urllib.parse import quote %>
 <%! from mako.template import Template %>
@@ -142,6 +143,172 @@ ${html_tree(d, sort=sort)}\
       </tr>
     % endfor
   </table>
+</%def>
+
+##
+## Summary view (`summary=1`): statistics about all hosts, shown instead of the
+## host overview and details until the user switches to those. It's only added
+## to the page if the option is on.
+##
+
+<%def name="summary_mode()"><%
+  return to_bool(context.get('summary', '0'))
+%></%def>
+
+<%def name="html_summary(hosts, skip_empty=False, link_type='none')">
+  <%
+  info = stats.summarize(hosts, skip_empty=skip_empty)
+  with_facts = info['hosts'] - len(info['no_facts'])
+
+  def join(indexes):
+    return ','.join(str(i) for i in indexes)
+
+  alerts = [
+    ("File system {}% full or more".format(stats.FULL_PERCENT), info['full']),
+    ("Facts older than {} days".format(stats.OLD_DAYS), info['old']),
+    ("No facts", info['no_facts']),
+  ]
+  %>
+  <style type="text/css">
+    #views { margin: 94px 32px 0px 32px; border-bottom: 1px solid #C0C0C0; }
+    #views button { font-size: 1em; padding: 10px 20px; border: 0; border-bottom: 3px solid transparent; background: none; color: #505050; cursor: pointer; }
+    #views button[aria-pressed=true] { border-bottom-color: #0071b8; color: #000000; font-weight: bold; }
+    #views ~ #col_toggles { margin-top: 32px; }
+    body.view-summary #col_toggles, body.view-summary #host_overview, body.view-summary #hosts { display: none; }
+    body.view-hosts #summary { display: none; }
+    /* DataTables sets a fixed width, which is wrong if the table was hidden */
+    #host_overview_tbl { width: 100% !important; }
+
+    #summary { margin: 32px 32px 80px 32px; color: #303030; line-height: 1.3; }
+    #summary button { font-size: 1em; color: inherit; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; }
+    #summary a { color: #005c9d; }
+    #summary h2 { font-weight: bold; color: #404040; margin-bottom: 12px; }
+    #summary .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; margin-bottom: 16px; }
+    #summary .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; margin-bottom: 16px; }
+    #summary .cards.tables { grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); }
+    #summary .tile, #summary .card { border: 1px solid #E0E0E0; padding: 16px; min-width: 0; }
+    #summary .tile { display: flex; flex-direction: column; justify-content: flex-start; align-items: flex-start; }
+    #summary .tile .value { font-size: 1.8em; font-weight: bold; margin: 4px 0px; }
+    #summary .tile .sub, #summary .note { font-size: small; color: #606060; }
+    #summary button.tile { border: 1px solid #E0E0E0; padding: 16px; }
+    #summary .tile .icon { color: #dc3c3d; }
+    #summary button.tile:hover, #summary button.bar:hover { background-color: #F0F0F0; }
+    #summary button.bar { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px; align-items: center; width: 100%; padding: 5px 0px; }
+    #summary .bar .label { overflow-wrap: anywhere; }
+    #summary .bar .track { display: flex; align-items: center; gap: 8px; padding-right: 4em; }
+    #summary .bar .fill { flex: none; height: 14px; min-width: 2px; background-color: #0071b8; border-radius: 0px 4px 4px 0px; }
+    #summary .bar .count { font-variant-numeric: tabular-nums; }
+    #summary table { width: 100%; }
+    #summary th { text-align: left; font-size: small; color: #606060; padding: 4px 12px 4px 0px; border-bottom: 1px solid #C0C0C0; }
+    #summary td { padding: 6px 12px 6px 0px; border-bottom: 1px solid #F0F0F0; overflow-wrap: anywhere; }
+    #summary th.num, #summary td.num { text-align: right; padding-left: 12px; padding-right: 0px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    #summary .note { margin: 12px 0px 0px 0px; }
+
+    #summary_filter { display: none; margin: 16px 0px 0px 16px; color: #303030; }
+    #summary_filter button { font-size: 1em; margin-left: 12px; padding: 4px 10px; cursor: pointer; }
+  </style>
+  <nav id="views">
+    <button type="button" data-view="summary" aria-pressed="true">Summary</button>
+    <button type="button" data-view="hosts" aria-pressed="false">Hosts</button>
+  </nav>
+  <script>
+    // Done here, so the hosts aren't visible while the page loads. Links to a
+    // host or to a search open the hosts directly.
+    document.body.className = (location.hash.length > 1 || /[?&]search=/.test(location.search)) ? 'view-hosts' : 'view-summary';
+  </script>
+  <div id="summary">
+    <div class="tiles">
+      <div class="tile"><span>Hosts</span><span class="value">${'{:,}'.format(info['hosts'])}</span><span class="sub">${'{:,}'.format(with_facts)} with facts</span></div>
+      <div class="tile"><span>vCPUs</span><span class="value">${'{:,}'.format(info['vcpus'])}</span></div>
+      <div class="tile"><span>RAM</span><span class="value">${stats.format_bytes(info['ram'])}</span></div>
+      <div class="tile"><span>Local disk space</span><span class="value">${stats.format_bytes(info['disk_total'])}</span>\
+      % if info['disk_total']:
+<span class="sub">${'%.0f' % (info['disk_used'] / info['disk_total'] * 100)}% used</span>\
+      % endif
+</div>
+    </div>
+    <div class="tiles">
+      % for label, indexes in alerts:
+        % if indexes:
+      <button type="button" class="tile" data-label="${label}" data-hosts="${join(indexes)}"><span><span class="icon" aria-hidden="true">&#9650;</span> ${label}</span><span class="value">${'{:,}'.format(len(indexes))}</span><span class="sub">${'host' if len(indexes) == 1 else 'hosts'}</span></button>
+        % else:
+      <div class="tile"><span>${label}</span><span class="value">0</span><span class="sub">hosts</span></div>
+        % endif
+      % endfor
+    </div>
+    <div class="cards">
+      % for chart in info['charts']:
+      <div class="card">
+        <h2>${chart['title']}</h2>
+        % for bar in chart['bars']:
+        <button type="button" class="bar" title="${bar['label']}: ${len(bar['hosts'])} of ${info['hosts']} hosts" data-label="${chart['title']}: ${bar['label']}" data-hosts="${join(bar['hosts'])}"><span class="label">${bar['label']}</span><span class="track"><span class="fill" style="width: ${'%.1f' % (len(bar['hosts']) / chart['max'] * 100)}%"></span><span class="count">${'{:,}'.format(len(bar['hosts']))}</span></span></button>
+        % endfor
+        % if chart['omitted']:
+        <p class="note">${chart['omitted']} smaller groups are not shown.</p>
+        % endif
+      </div>
+      % endfor
+    </div>
+    <div class="cards tables">
+      % if info['disk_rows']:
+      <div class="card">
+        <h2>Fullest file systems</h2>
+        <table>
+          <tr><th>Host</th><th>Mount</th><th class="num">Size</th><th class="num">Used</th></tr>
+          % for row in info['disk_rows']:
+          <tr><td>${summary_link(row['host'], link_type)}</td><td>${row['mount']}</td><td class="num">${stats.format_bytes(row['total'])}</td><td class="num">${'%.0f' % row['percent']}%</td></tr>
+          % endfor
+        </table>
+      </div>
+      % endif
+      % if info['memory_rows']:
+      <div class="card">
+        <h2>Highest memory usage</h2>
+        <table>
+          <tr><th>Host</th><th class="num">RAM</th><th class="num">Used</th></tr>
+          % for row in info['memory_rows']:
+          <tr><td>${summary_link(row['host'], link_type)}</td><td class="num">${stats.format_bytes(row['total'] * 1024 ** 2)}</td><td class="num">${'%.0f' % row['percent']}%</td></tr>
+          % endfor
+        </table>
+      </div>
+      % endif
+      % if info['old_rows']:
+      <div class="card">
+        <h2>Oldest facts</h2>
+        <table>
+          <tr><th>Host</th><th class="num">Gathered</th><th class="num">Days ago</th></tr>
+          % for row in info['old_rows']:
+          <tr><td>${summary_link(row['host'], link_type)}</td><td class="num">${row['date'][:10]}</td><td class="num">${row['days']}</td></tr>
+          % endfor
+        </table>
+      </div>
+      % endif
+      % if info['no_facts_rows']:
+      <div class="card">
+        <h2>Hosts without facts</h2>
+        <table>
+          <tr><th>Host</th><th>Message</th></tr>
+          % for row in info['no_facts_rows']:
+          <tr><td>${summary_link(row['host'], link_type)}</td><td>${row['msg']}</td></tr>
+          % endfor
+        </table>
+        % if len(info['no_facts']) > len(info['no_facts_rows']):
+        <p class="note">${len(info['no_facts']) - len(info['no_facts_rows'])} more hosts are not shown.</p>
+        % endif
+      </div>
+      % endif
+    </div>
+  </div>
+</%def>
+
+<%def name="summary_link(name, link_type)">\
+% if link_type == "anchor":
+<a class="host" href="#${name}">${name}</a>\
+% elif link_type == "external":
+<a href="${quote(name)}.html">${name}</a>\
+% else:
+${name}\
+% endif
 </%def>
 
 ##
@@ -508,6 +675,75 @@ ${html_tree(d, sort=sort)}\
     hostElem.addClass('uncollapsed');
     hostElem.removeClass('collapsed');
     hostElem.next().removeClass('collapsed');
+  });
+</%def>
+
+<%def name="js_summary()">
+  // Switch between the summary and the hosts. Must come after
+  // js_init_host_overview().
+  function cmdbShowView(view) {
+    document.body.className = 'view-' + view;
+    $('#views button').each(function () {
+      $(this).attr('aria-pressed', String($(this).attr('data-view') === view));
+    });
+    if (view === 'summary') {
+      $('header h1').text('Summary');
+      $('#top').hide();
+    } else {
+      $('header h1').text('Host overview');
+      // Column widths can't be determined while the table is hidden
+      table.columns.adjust();
+    }
+  }
+  cmdbShowView(document.body.className === 'view-hosts' ? 'hosts' : 'summary');
+
+  $('#views button').on('click', function () {
+    cmdbShowView($(this).attr('data-view'));
+    window.scrollTo(0, 0);
+  });
+
+  // Bars and alerts show exactly the hosts that they count. Those are
+  // identified by their row in the overview table.
+  var summaryHosts = null;
+  $.fn.dataTable.ext.search.push(function (settings, data, index) {
+    return summaryHosts === null || summaryHosts.has(index);
+  });
+  var summaryFilter = $('<div id="summary_filter"><span></span><button type="button">Show all hosts</button></div>');
+  $('#host_overview h2').after(summaryFilter);
+
+  $('#summary button[data-hosts]').on('click', function () {
+    summaryHosts = new Set($(this).attr('data-hosts').split(',').map(Number));
+    summaryFilter.show().find('span').text($(this).attr('data-label') + ' (' + summaryHosts.size + ')');
+    cmdbShowView('hosts');
+    // Forget an earlier search, or there would be fewer hosts than expected
+    table.search('').draw();
+    window.scrollTo(0, 0);
+  });
+  summaryFilter.find('button').on('click', function () {
+    summaryHosts = null;
+    summaryFilter.hide();
+    table.draw();
+  });
+
+  // Open the details of a host
+  function cmdbShowHost(name) {
+    var header = $('#hosts h3').filter(function () { return this.id === name; });
+    if (header.length) {
+      cmdbShowView('hosts');
+      header.addClass('uncollapsed').removeClass('collapsed').next().removeClass('collapsed');
+    }
+  }
+  // The browser scrolls to the host after this
+  $('#summary a.host').on('click', function () {
+    cmdbShowHost($(this).text());
+  });
+  // Back and forward buttons, or an edited address
+  $(window).on('hashchange', function () {
+    if (location.hash.length > 1 && document.body.className === 'view-summary') {
+      cmdbShowHost(decodeURIComponent(location.hash.slice(1)));
+      var target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+      if (target) { target.scrollIntoView(); }
+    }
   });
 </%def>
 
