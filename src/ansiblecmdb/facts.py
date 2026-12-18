@@ -220,3 +220,21 @@ def iface_networks(iface):
     secondaries = iface.get('ipv4_secondaries')
     networks = [iface.get('ipv4')] + (secondaries if isinstance(secondaries, list) else [])
     return [net for net in networks if isinstance(net, dict) and 'address' in net]
+
+
+# File systems that don't say anything about disk usage: they're in memory,
+# virtual, or images that are always 100% full.
+PSEUDO_FS = frozenset((
+    'autofs', 'bpf', 'cgroup', 'cgroup2', 'configfs', 'ctfs', 'debugfs', 'devfs', 'devpts', 'devtmpfs',
+    'efivarfs', 'fd', 'fdescfs', 'fuse.lxcfs', 'fuse.snapfuse', 'fusectl', 'hugetlbfs', 'iso9660',
+    'mntfs', 'mqueue', 'nsfs', 'objfs', 'overlay', 'proc', 'procfs', 'pstore', 'ramfs', 'rpc_pipefs',
+    'securityfs', 'sharefs', 'squashfs', 'sysfs', 'tmpfs', 'tracefs',
+))
+
+
+def is_pseudo_mount(mount):
+    """
+    Return whether `mount` (an item of `ansible_mounts`) is of a pseudo file
+    system. The root file system never is, since it's an overlay in containers.
+    """
+    return mount.get('mount') != '/' and str(mount.get('fstype')) in PSEUDO_FS
