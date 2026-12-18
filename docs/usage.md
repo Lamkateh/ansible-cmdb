@@ -42,6 +42,11 @@ You can now open `overview.html` in your browser to view the results.
                             Limit hosts to pattern
       --exclude-cols=EXCLUDE_COLUMNS
                             Exclude cols from output
+      --mask                Mask the values of variables and facts that look like
+                            secrets (passwords, tokens, keys)
+      --mask-names=MASK_NAMES
+                            Comma-separated parts of additional names to mask.
+                            Implies '--mask'
 
 
 ## Inventory scanning
@@ -119,6 +124,35 @@ See the official Ansible documentation on [Host
 variables](http://docs.ansible.com/intro_inventory.html#host-variables) for
 more information on host variables.
 
+
+## Masking secrets
+
+The output can contain all host and group variables, including passwords that
+are stored in them as plain text. Use `--mask` before you share it:
+
+    ansible-cmdb --mask -i hosts out/ > overview.html
+
+This works with every template, including your own. The following values are
+replaced with `********`:
+
+* Variables and facts with a name that looks like that of a secret, at any
+  level: names that contain `password`, `passwd`, `passphrase`, `secret`,
+  `token`, `credential`, `api_key`, `access_key` or `private_key`, names with
+  `pass`, `pwd` or `pw` as a separate word (`ansible_ssh_pass`), and names that
+  start with `vault_`.
+* The `value` of an item with such a name, as in
+  `{"name": "DB_PASSWORD", "value": "..."}`.
+* Passwords in URLs, such as `postgres://user:password@host/`, and private keys
+  in PEM format.
+
+Use `--mask-names` to mask additional names. Each of them matches anywhere in a
+name, ignoring case:
+
+    ansible-cmdb --mask-names=license,snmp_community -i hosts out/ > overview.html
+
+**Careful:** masking can't recognize a secret that's stored under an
+inconspicuous name, or in the middle of a text such as a command line. Check the
+output before you publish it. Warnings and debug output are not masked.
 
 ## Specifying templates
 
