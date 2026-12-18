@@ -1,0 +1,92 @@
+name: Release
+
+# Pushing a version tag publishes a release. Pull requests that change how
+# packages are built only build and check them.
+on:
+  push:
+    tags: [ 'v[0-9]+.[0-9]+.[0-9]+' ]
+  pull_request:
+    branches: [ master, main ]
+    paths:
+      - .github/workflows/release.yml
+      - contrib/build_offline.sh
+      - pyproject.toml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/test.yml
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0  # setuptools_scm needs the tags
+
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.13"
+
+    - name: Build packages
+      run: |
+        python -m pip install --upgrade pip build
+        python -m build
+        contrib/build_offline.sh dist/*.whl dist
+        cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+
+    - name: Check that the version matches the tag
+      if: github.event_name == 'push'
+      run: test -f "dist/ansible_cmdb-${GITHUB_REF_NAME#v}-py3-none-any.whl"
+
+    - name: Check that the archive installs without network access
+      run: |
+        mkdir offline && tar -xzf dist/*-offline-linux.tar.gz -C offline --strip-components=1
+        for python in 3.10 3.11 3.12 3.13 3.14; do
+          docker pull -q "python:$python-slim"
+          docker run --rm --network none -v "$PWD:/src:ro" -w /tmp "python:$python-slim" sh -ec '
+            pip install -q --root-user-action=ignore --no-index --find-links /src/offline/packages ansible-cmdb
+            ansible-cmdb --version
+            ansible-cmdb -q -i /src/example/hosts /src/example/out > cmdb.html
+            grep -q host_overview_tbl cmdb.html'
+        done
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: dist
+        path: dist/
+        if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push'
+    needs: [ test, build ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/download-artifact@v8
+      with:
+        name: dist
+        path: dist
+
+    - name: Create the release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        version="${GITHUB_REF_NAME#v}"
+        cat > notes.md <<END
+        ## Installation
+        Requires Python 3.10 or newer.
+
+            pip install git+https://github.com/$GITHUB_REPOSITORY.git@$GITHUB_REF_NAME
+
+        Without internet access, on Linux: download \`ansible-cmdb-$version-offline-linux.tar.gz\`, extract it and run this in the extracted directory:
+
+            pip install --no-index --find-links packages ansible-cmdb
+        END
+        gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+          --title "ansible-cmdb $version" --notes-file notes.md --generate-notes

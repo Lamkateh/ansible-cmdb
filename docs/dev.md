@@ -58,11 +58,23 @@ that changes take effect without reinstalling:
 
 The version is taken from the most recent Git tag, by
 [setuptools_scm](https://setuptools-scm.readthedocs.io/). To make a release,
-tag it and build the source package and wheel in `dist/`:
+push a tag for a commit on `master`:
 
-    $ git tag v1.2.3
+    $ git tag -a v1.2.3 -m "ansible-cmdb 1.2.3"
+    $ git push origin v1.2.3
+
+The `release.yml` workflow then runs the tests, builds the packages, checks that
+they can be installed without network access and publishes them as a GitHub
+release. The release notes list the merged pull requests; edit the release to
+add to them. If something fails, nothing is published.
+
+To build the packages yourself:
+
     $ pip install build
     $ python -m build
+    $ contrib/build_offline.sh dist/*.whl dist
+
+The last command creates the archive for machines without internet access.
 
 `build.sla` contains a few shortcuts for this. You can run them with
 [sla](https://github.com/fboender/sla), or directly in your shell:

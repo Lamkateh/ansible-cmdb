@@ -22,7 +22,19 @@ this fork.
 
 ### Without internet access (air-gapped)
 
-On a machine with internet access, the same operating system and architecture,
+[Releases](https://github.com/Lamkateh/ansible-cmdb/releases) newer than 1.33.0
+have an `ansible-cmdb-<version>-offline-linux.tar.gz` archive. It contains
+ansible-cmdb and its dependencies for Linux (glibc) on x86_64 and aarch64, with
+Python 3.10 to 3.14. Copy it to the target machine and install from it:
+
+    tar xzf ansible-cmdb-<version>-offline-linux.tar.gz
+    cd ansible-cmdb-<version>-offline-linux
+    pip install --no-index --find-links packages ansible-cmdb
+
+It doesn't include Ansible, which is only needed for `--use-ansible-api`.
+
+For other systems, you can collect the packages yourself. On a machine with
+internet access, the same operating system and architecture,
 and the same Python version as the target, build a wheel from a Git checkout
 and download its dependencies:
 
