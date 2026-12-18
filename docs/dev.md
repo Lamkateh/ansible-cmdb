@@ -80,7 +80,7 @@ tag it and build the source package and wheel in `dist/`:
 Run the tests and the linter like the CI does:
 
     $ cd test
-    $ python -m pytest test.py test_ansible_api.py test_airgap.py test_escaping.py test_malformed_facts.py
+    $ python -m pytest test.py test_ansible_api.py test_airgap.py test_escaping.py test_malformed_facts.py test_large_inventories.py
     $ cd ..
     $ ruff check src/ansiblecmdb test
 

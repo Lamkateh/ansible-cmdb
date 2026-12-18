@@ -97,6 +97,20 @@ class EscapingTestCase(unittest.TestCase):
         self.add_poisoned_hosts()
         self.assertEscaped(self.run_cli())
 
+    def testHtmlFancyLazy(self):
+        """
+        With the lazy and compress options, the stored host details are just
+        as escaped once the page turns them into HTML.
+        """
+        from test_large_inventories import LAZY_RE, unlazy
+        self.add_poisoned_hosts()
+        for params in ('compact=1', 'lazy=1', 'compress=1'):
+            with self.subTest(params=params):
+                html = self.run_cli('-p', params)
+                if params != 'compact=1':
+                    self.assertEqual(len(LAZY_RE.findall(html)), 6)
+                self.assertEscaped(unlazy(html))
+
     def testHtmlFancySplit(self):
         self.add_poisoned_hosts()
         self.run_cli('-t', 'html_fancy_split')

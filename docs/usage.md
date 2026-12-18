@@ -175,6 +175,16 @@ It takes optional parameters:
 * `host_details=0|1`: Render host details or not. (default=`1`)
 * `skip_empty=0|1`: Skip hosts for which no facts were gathered (unreachable,
   etc). (default=`0`).
+* `compact=0|1`: Render the host details without indentation. The page looks
+  the same, but is smaller and generated faster. (default=`0`)
+* `lazy=0|1`: Only build the host details when they come close to the visible
+  part of the page, or when they are opened. Use this for large inventories.
+  Implies `compact`. (default=`0`)
+* `compress=0|1`: Like `lazy`, and also store the host details compressed in
+  the page. Implies `lazy`. (default=`0`)
+
+See [Large inventories](#large-inventories) for when to use `compact`, `lazy`
+and `compress`.
 
 The output is a single self-contained file that works without network access.
 The `local_js` parameter from older versions is still accepted, but no longer
@@ -191,7 +201,9 @@ Usage:
 
     ansible-cmdb -t html_fancy_split -i hosts out/ 
 
-It accepts the same parameters as the `html_fancy` template.
+It accepts the same parameters as the `html_fancy` template. Each page holds a
+single host, so `lazy` and `compress` have no effect, but `compact` still makes
+the pages smaller.
 
 The pages load their Javascript and images from `cmdb/static/`, so always copy
 the entire `cmdb/` directory. No network access is required.
@@ -204,6 +216,45 @@ MySQL database.
     $ ansible-cmdb -t sql -i hosts out > cmdb.sql
     $ echo "CREATE DATABASE ansiblecmdb" | mysql
     $ mysql ansiblecmdb < cmdb.sql
+
+## Large inventories
+
+By default, the `html_fancy` page contains the details of every host as HTML.
+With modern facts, that is around 350 KB per host, and the browser has to build
+all of it before it shows the page. A few hundred hosts make the page slow to
+open, and with a thousand the browser may not manage at all.
+
+These template parameters help, without changing what the page shows:
+
+| Parameter    | What it does                                                    |
+|--------------|-----------------------------------------------------------------|
+| `compact=1`  | Leaves out the indentation of the host details.                 |
+| `lazy=1`     | Builds the host details only when they come into view.          |
+| `compress=1` | Like `lazy`, and stores the host details compressed.            |
+
+For example:
+
+    ansible-cmdb -p compress=1 -i hosts out/ > overview.html
+
+Measured with 1000 hosts of about 90 KB of facts each, in Chromium:
+
+| Parameters   | Size   | Generation       | Opening the page   |
+|--------------|--------|------------------|--------------------|
+| (none)       | 382 MB | 20 s, 2.5 GB RAM | did not open       |
+| `compact=1`  | 143 MB | 9 s, 1 GB RAM    | did not open       |
+| `lazy=1`     | 151 MB | 10 s, 1 GB RAM   | 15 s               |
+| `compress=1` | 26 MB  | 12 s, 0.6 GB RAM | 8 s                |
+
+With `lazy` or `compress`:
+
+* The browser's own search (Ctrl+F) only finds text in host details that have
+  been shown. The search box of the host overview works as usual.
+* `compress` needs a browser that supports `DecompressionStream`: Chrome or
+  Edge 80, Firefox 113, Safari 16.4 or newer. Older browsers show an error
+  instead of the host details.
+
+The `html_fancy_split` template is another option: it puts each host on a
+page of its own.
 
 ## Fact caching
 
