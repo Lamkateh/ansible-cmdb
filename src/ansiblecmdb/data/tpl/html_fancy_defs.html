@@ -128,11 +128,7 @@ ${html_tree(d, sort=sort)}\
       <% v = d[k] %>
       <tr>
         <th>
-            % if type(k) == "str":
-                ${k.replace('ansible_', '')}
-            % else:
                 ${k}
-            % endif
         </th>
         <td>
             % if type(v) == list:
@@ -354,7 +350,7 @@ ${html_tree(d, sort=sort)}\
 
 <%def name="html_host_details(hosts, collapsed=False, skip_empty=False)">
   <div id="hosts">
-    % for hostname, host in hosts.items():
+    % for hostname, host in sorted(hosts.items()):
       <%
       log.debug(u"Rendering host details for {0}".format(hostname))
       %>
@@ -713,7 +709,7 @@ ${html_tree(d, sort=sort)}\
 </%def>
 
 <%def name="col_groups(host, **kwargs)">
-  ${Markup('<br>').join(jsonxs(host, 'groups', default=''))}
+  ${Markup('<br>').join(sorted(jsonxs(host, 'groups', default='')))}
 </%def>
 
 <%def name="col_cust(host, **kwargs)">

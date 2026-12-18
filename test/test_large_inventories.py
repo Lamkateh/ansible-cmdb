@@ -22,13 +22,12 @@ LAZY_RE = re.compile(
     re.S)
 
 
-def render(params=None):
+def render(params=None, hash_seed='0'):
     cmd = [sys.executable, '-m', 'ansiblecmdb.cli', '-q', '-i', os.path.join(EXAMPLE_DIR, 'hosts')]
     if params:
         cmd += ['-p', params]
     cmd.append(os.path.join(EXAMPLE_DIR, 'out'))
-    # The order of groups and hosts depends on the hash seed
-    env = dict(os.environ, PYTHONHASHSEED='0')
+    env = dict(os.environ, PYTHONHASHSEED=hash_seed)
     result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, check=True)
     return result.stdout.decode('utf-8')
 
@@ -77,6 +76,13 @@ class LargeInventoryTestCase(unittest.TestCase):
         self.assertNotIn('cmdbDecode', self.default)
         self.assertEqual(without_timestamp(render('compact=0,lazy=0,compress=0')),
                          without_timestamp(self.default))
+
+    def testStableOrder(self):
+        """The same input always gives the same page, with the hosts sorted."""
+        self.assertEqual(without_timestamp(render(hash_seed='1')), without_timestamp(self.default))
+        names = re.findall(r'<h3 [^>]*data-host-name="([^"]*)"', self.default)
+        self.assertGreater(len(names), 10)
+        self.assertEqual(names, sorted(names))
 
     def testCompact(self):
         compact = render('compact=1')
