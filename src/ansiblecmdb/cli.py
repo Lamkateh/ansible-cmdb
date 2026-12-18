@@ -21,6 +21,7 @@ from importlib.metadata import version
 from mako import exceptions
 
 import ansiblecmdb
+import ansiblecmdb.mask as mask
 import ansiblecmdb.render as render
 import ansiblecmdb.util as util
 
@@ -162,6 +163,10 @@ def main():
                       help="Keep 'services' variable that is filled by `service_facts` module (requires '--use-ansible-api')")
     parser.add_option("--keep-vault-vars", dest="keep_vault_vars", action="store_true", default=False,
                       help="Keep variables that start with 'vault_' from custom variables (requires '--use-ansible-api')")
+    parser.add_option("--mask", dest="mask", action="store_true", default=False,
+                      help="Mask the values of variables and facts that look like secrets (passwords, tokens, keys)")
+    parser.add_option("--mask-names", dest="mask_names", action="store", default=None,
+                      help="Comma-separated parts of additional names to mask. Implies '--mask'")
 
     (options, args) = parser.parse_args()
 
@@ -228,7 +233,11 @@ def main():
         sys.exit(1)
 
     try:
-        output = renderer.render(ansible.get_hosts(), params)
+        hosts = ansible.get_hosts()
+        if options.mask or options.mask_names:
+            extra_names = [name.strip() for name in (options.mask_names or '').split(',')]
+            hosts = mask.mask_hosts(hosts, [name for name in extra_names if name])
+        output = renderer.render(hosts, params)
         if output:
             sys.stdout.buffer.write(output.lstrip())
     except Exception as err:
