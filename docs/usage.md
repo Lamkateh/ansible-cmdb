@@ -12,14 +12,6 @@ overview page:
 
     ansible-cmdb out/ > overview.html
 
-!!! Note
-    `ansible-cmdb` is a shell wrapper script that tries its best to find the
-    correct Python binary to use and the proper location of the
-    `ansible-cmdb.py` script. If it fails to do so, you can manually specify
-    the path to the correct python interpreter and script. E.g.:
-
-        /opt/python3/bin/python /opt/ansible-cmdb/src/ansible-cmdb.py
-
 By default, the `html_fancy` template is used, which generates output
 containing an overview of all your hosts, with a section of detailed
 information for each host.
@@ -640,7 +632,7 @@ above):
 1. Finally, render the custom template. For this to work, you **must be in
    the same directory as the custom template!**.
 
-        $ ansible-cmdb/src/ansible-cmdb -t ./html_fancy -i ~/ansible/hosts ~/ansible/out/ > cmdb.html
+        $ ansible-cmdb -t ./html_fancy -i ~/ansible/hosts ~/ansible/out/ > cmdb.html
 
 If you want to modify the `html_fancy_split` template, you'll need to copy a
 few more files:

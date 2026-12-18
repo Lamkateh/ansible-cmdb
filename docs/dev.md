@@ -42,120 +42,50 @@ method. This method does a deep-update of a dictionary. This lets ansible-cmdb
 overlay information from the facts dir, extended / manual facts and hosts 
 inventory files.
 
-# Running from the git repo
+# Development setup
 
-If you want to run ansible-cmdb directly from the Git repo:
+Install ansible-cmdb in editable mode with its development dependencies, so
+that changes take effect without reinstalling:
 
+    $ git clone https://github.com/Lamkateh/ansible-cmdb.git
     $ cd ansible-cmdb
-    $ export PYTHONPATH="$(readlink -f lib)"
-    $ src/ansible-cmdb
+    $ python3 -m venv .venv
+    $ . .venv/bin/activate
+    $ pip install -e ".[dev]"
+    $ ansible-cmdb -i example/hosts example/out > ~/cmdb.html
 
 # Building
 
-## Build system
+The version is taken from the most recent Git tag, by
+[setuptools_scm](https://setuptools-scm.readthedocs.io/). To make a release,
+tag it and build the source package and wheel in `dist/`:
 
-Ansible-cmdb uses [sla (the Simple Little
-Automator)](https://github.com/fboender/sla) to do builds and run tests.
+    $ git tag v1.2.3
+    $ pip install build
+    $ python -m build
 
-You don't need to have `sla` installed. You can run rules directly in your
-shell. For example, to run the `test` rule:
+`build.sla` contains a few shortcuts for this. You can run them with
+[sla](https://github.com/fboender/sla), or directly in your shell:
 
-	$ . build.sla && test
+    $ . build.sla && test
 
-Sla makes everything much easier though.
-
-## Build targets
-
-The following build targets are available:
-
-- `test`: Run tests
-- `example`: Generate example cmdb
-- `doc`: Generate documentation
+- `test`: Run the linter, tests and example generation
+- `example`: Generate an example CMDB in `cmdb.html`
+- `doc`: Build the documentation into `site/` (requires mkdocs)
 - `clean`: Remove build artifacts and other trash
-- `release_src`: Create release package (source tar.gz)
-- `release_deb`: Create release package (debian / ubuntu)
-- `release_wheel`: Create release package (wheel)
-- `release`: Create release packages
-- `install`: Install ansible-cmdb
-- `uninstall`: Uninstall ansible-cmdb
-
-## Build packages and source-ball
-
-To build Debian, RedHat and source-packages for ansible-cmdb you'll need a
-Debian based operating system and you'll have to install the following
-dependencies:
-
-- git
-- make
-- python-markdown
-- zip
-- fakeroot
-- alien
-- Python 'wheel' package
-
-You can then build the packages with
-
-	sla release <VERSION>
-
-where `VERSION` is a (arbitrary) version number.
-
-In order to build releases, your repository will have to be completely clean:
-everything must be commited and there must be no untracked files. If you want
-to build a test release, you can temporary stash your untracked changes:
-
-    git stash -u
+- `release`: Build the source package and wheel
 
 # Testing
 
-Testing releases:
+Run the tests and the linter like the CI does:
 
-Running from github source:
+    $ cd test
+    $ python -m pytest test.py test_ansible_api.py test_airgap.py test_escaping.py test_malformed_facts.py
+    $ cd ..
+    $ ruff check src/ansiblecmdb test
 
-    $ cd ansible-cmdb
-    $ export PYTHONPATH=lib
-    $ src/ansible-cmdb examples/out > ~/cmdb.html
-    $ src/ansible-cmdb -i examples/hosts examples/out > ~/cmdb.html
-    $ src/ansible-cmdb -p local_js=1 -i examples/hosts examples/out > ~/cmdb.html
-
-Installing from github source:
-
-    $ cd ansible-cmdb
-    $ sudo python ./setup.py install
-    $ ansible-cmdb ansible-cmdb/examples/out > ~/cmdb.html
-    $ ansible-cmdb -i ansible-cmdb/examples/hosts ansible-cmdb/examples/out > ~/cmdb.html
-    $ ansible-cmdb -p local_js=1 -i ansible-cmdb/examples/hosts ansible-cmdb/examples/out > ~/cmdb.html
-    $ sudo pip uninstall mako
-    $ sudo pip uninstall pyyaml
-    $ sudo pip uninstall ansible-cmdb
-    $ sudo rm /usr/local/bin/ansible-cmdb
-
-Installing from source tarbal:
-
-    $ tar -vxzf ansible-cmdb-*.tar.gz
-    $ cd ansible-cmdb-*
-    $ sudo make install
-    $ ansible-cmdb out > ~/cmdb.html
-    $ ansible-cmdb -i hosts out > ~/cmdb.html
-    $ ansible-cmdb -p local_js=1 -i hosts out > ~/cmdb.html
-    $ cd ansible-cmdb-*
-    $ sudo make uninstall
-
-Installing from .deb file:
-
-    $ dpkg -i -i ansible-cmdb-*.deb
-    $ ansible-cmdb out > ~/cmdb.html
-    $ ansible-cmdb -i hosts out > ~/cmdb.html
-    $ ansible-cmdb -p local_js=1 -i hosts out > ~/cmdb.html
-    $ sudo dpkg --purge ansible-cmdb
-
-Installing from .rpm file:
-
-    $ sudo yum install ansible-cmdb*.rpm
-    $ ansible-cmdb out > ~/cmdb.html
-    $ ansible-cmdb -i hosts out > ~/cmdb.html
-    $ ansible-cmdb -p local_js=1 -i hosts out > ~/cmdb.html
-    $ sudo yum uninstall ansible-cmdb
-
+`example/generate.sh` renders the example facts with every template into
+`example/gen_*` and `example/cmdb/`, so you can check the output by hand.
 
 # License
 

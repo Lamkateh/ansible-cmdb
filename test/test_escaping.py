@@ -102,8 +102,6 @@ class EscapingTestCase(unittest.TestCase):
         self.run_cli('-t', 'html_fancy_split')
         pages = [f for f in os.listdir(os.path.join(self.dir, 'cmdb')) if f.endswith('.html')]
         self.assertEqual(len(pages), 7)
-        # Pages of hosts without facts have no contents
-        pages.remove('dead.dev.local.html')
         for name in pages:
             with self.subTest(page=name):
                 with open(os.path.join(self.dir, 'cmdb', name), encoding='utf-8') as f:
@@ -169,6 +167,32 @@ class EscapingTestCase(unittest.TestCase):
             db.execute("SELECT vcpus, ram FROM hosts WHERE name = 'normal'").fetchall(), [(4, 1.5)])
         self.assertEqual(
             db.execute("SELECT DISTINCT vcpus FROM hosts WHERE name != 'normal'").fetchall(), [(None,)])
+
+    def testMarkdown(self):
+        """
+        Facts can't add HTML, links or formatting to the Markdown output.
+        """
+        self.add_poisoned_hosts()
+        payload = '[link](javascript:alert(1)) **bold** `code`\n# heading'
+        self.add_host('md.local', {'ansible_facts': {'ansible_kernel': payload, 'ansible_local': {payload: [payload]}}})
+        outputs = [self.run_cli('-t', 'markdown')]
+        self.run_cli('-t', 'markdown_split')
+        cmdb_dir = os.path.join(self.dir, 'cmdb')
+        for name in os.listdir(cmdb_dir):
+            with open(os.path.join(cmdb_dir, name), encoding='utf-8') as f:
+                outputs.append(f.read())
+        self.assertEqual(len(outputs), 9)
+        for output in outputs:
+            self.assertNotIn('<xss-test>', output)
+            self.assertNotIn('[link](', output)
+            self.assertNotIn('**bold**', output)
+            self.assertNotIn('\n# heading', output)
+        self.assertIn('\\[link\\](javascript:alert(1)) \\*\\*bold\\*\\* \\`code\\` # heading', outputs[0])
+        # Host names are escaped in links to the detail pages
+        self.add_host('a)b c', {'ansible_facts': {}})
+        self.run_cli('-t', 'markdown_split')
+        with open(os.path.join(cmdb_dir, 'overview.md'), encoding='utf-8') as f:
+            self.assertIn('* [a)b c](a%29b%20c.md)', f.read())
 
 
 if __name__ == '__main__':

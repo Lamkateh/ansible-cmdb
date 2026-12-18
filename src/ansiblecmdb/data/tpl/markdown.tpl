@@ -1,3 +1,8 @@
+## Facts come from the hosts and can't be trusted, so every expression in this
+## file is escaped for Markdown. Only use `| n`, which turns that off, for
+## output that is known to be safe.
+<%page expression_filter="md_escape"/>
+<%! from ansiblecmdb.util import md_escape %>
 <%
 import datetime
 from ansiblecmdb.facts import iface_info
@@ -10,19 +15,19 @@ from ansiblecmdb.facts import iface_info
     elif type(v) == dict:
       t += r_dict(v, depth+1)
     else:
-      t += "* {}\n".format(v)
+      t += "* {}\n".format(md_escape(v))
   return t
 %></%def>\
 <%def name="r_dict(d, depth=0)"><%
   t = ""
   for k, v in d.items():
-    t += ("    " * depth) + "* **{0}**: ".format(k)
+    t += ("    " * depth) + "* **{0}**: ".format(md_escape(k))
     if type(v) == list:
       t += "\n{0}".format(r_list(v, depth + 1))
     elif type(v) == dict:
       t += "\n{0}".format(r_dict(v, depth + 1))
     else:
-      t += "{0}\n".format(v)
+      t += "{0}\n".format(md_escape(v))
   return t
 %></%def>\
 <%def name="col_main_ip(host)"><%
@@ -63,7 +68,7 @@ from ansiblecmdb.facts import iface_info
 <%def name="col_disk(host)"><%
   return ', '.join(['{0:0.1f}g'.format(i['size_available']/1048576000) for i in host['ansible_facts'].get('ansible_mounts', []) if 'size_available' in i and i['size_available'] > 1])
 %></%def>
-${"#"} <a name="host_overview"></a> Host overview
+${"#" | n} <a name="host_overview"></a> Host overview
 
 % for hostname, host in sorted(hosts.items()):
 * <a href="#${hostname}">${hostname}</a>
@@ -72,35 +77,35 @@ ${"#"} <a name="host_overview"></a> Host overview
 # Host details
 
 % for hostname, host in sorted(hosts.items()):
-${"##"} <a name="${hostname}"></a> ${hostname}
+${"##" | n} <a name="${hostname}"></a> ${hostname}
 
 % if 'ansible_facts' not in host:
 No information collected
 % else:
 <a href="#host_overview">Back to top</a>
 
-${"###"} General
+${"###" | n} General
 
 * **Node name**: ${host['ansible_facts'].get('ansible_nodename', 'Unknown')}
 * **Form factor**: ${host['ansible_facts'].get('ansible_form_factor', 'Unknown')}
 * **Virtualization role**: ${host['ansible_facts'].get('ansible_virtualization_role', 'Unknown')}
 * **Virtualization type**: ${host['ansible_facts'].get('ansible_virtualization_type', 'Unknown')}
 
-${"###"} Groups
+${"###" | n} Groups
 
 % for group in sorted(host.get('groups', '')):
 * ${group}
 % endfor
 
-${"###"} Custom variables
+${"###" | n} Custom variables
 % for var_name, var_value in host.get('hostvars', {}).items():
 * **${var_name}**: ${var_value}
 % endfor
 
-${"###"} Host local facts
-${r_dict(host['ansible_facts'].get('ansible_local', {}), 0)}
+${"###" | n} Host local facts
+${r_dict(host['ansible_facts'].get('ansible_local', {}), 0) | n}
 
-${"###"} Hardware
+${"###" | n} Hardware
 
 * **Vendor**: ${host['ansible_facts'].get('ansible_system_vendor', '')}
 * **Product name**: ${host['ansible_facts'].get('ansible_product_name', '')}
@@ -119,22 +124,22 @@ ${"###"} Hardware
 * **Swap total mb**: ${host['ansible_facts'].get('ansible_swaptotal_mb', '')}
 * **Swap free mb**: ${host['ansible_facts'].get('ansible_swapfree_mb', '')}
 
-${"###"} Operating System
+${"###" | n} Operating System
 
-* **System**: <td>${host['ansible_facts'].get('ansible_system', '')}
-* **OS Family**: <td>${host['ansible_facts'].get('ansible_os_family', '')}
-* **Distribution**: <td>${host['ansible_facts'].get('ansible_distribution', '')}
-* **Distribution version**: <td>${host['ansible_facts'].get('ansible_distribution_version', '')}
-* **Distribution release**: <td>${host['ansible_facts'].get('ansible_distribution_release', '')}
-* **Kernel**: <td>${host['ansible_facts'].get('ansible_kernel', '')}
-* **Userspace bits**: <td>${host['ansible_facts'].get('ansible_userspace_bits', '')}
-* **Userspace_architecture**: <td>${host['ansible_facts'].get('ansible_userspace_architecture', '')}
-* **Date time**: <td>${host['ansible_facts'].get('ansible_date_time', {}).get('iso8601', '')}
-* **Locale / Encoding**: <td>${host['ansible_facts'].get('ansible_env', {}).get('LC_ALL', 'Unknown')}
-* **SELinux?**: <td>${host['ansible_facts'].get('ansible_selinux', '')}
-* **Package manager**: <td>${host['ansible_facts'].get('ansible_pkg_mgr', '')}
+* **System**: ${host['ansible_facts'].get('ansible_system', '')}
+* **OS Family**: ${host['ansible_facts'].get('ansible_os_family', '')}
+* **Distribution**: ${host['ansible_facts'].get('ansible_distribution', '')}
+* **Distribution version**: ${host['ansible_facts'].get('ansible_distribution_version', '')}
+* **Distribution release**: ${host['ansible_facts'].get('ansible_distribution_release', '')}
+* **Kernel**: ${host['ansible_facts'].get('ansible_kernel', '')}
+* **Userspace bits**: ${host['ansible_facts'].get('ansible_userspace_bits', '')}
+* **Userspace_architecture**: ${host['ansible_facts'].get('ansible_userspace_architecture', '')}
+* **Date time**: ${host['ansible_facts'].get('ansible_date_time', {}).get('iso8601', '')}
+* **Locale / Encoding**: ${host['ansible_facts'].get('ansible_env', {}).get('LC_ALL', 'Unknown')}
+* **SELinux?**: ${host['ansible_facts'].get('ansible_selinux', '')}
+* **Package manager**: ${host['ansible_facts'].get('ansible_pkg_mgr', '')}
 
-${"###"} Network
+${"###" | n} Network
 
 * **Hostname**: ${host['ansible_facts'].get('ansible_hostname', '')}
 * **Domain**: ${host['ansible_facts'].get('ansible_domain', '')}
@@ -149,29 +154,29 @@ ${"###"} Network
 % if len(ifaces) > 0:
   % if isinstance(ifaces[0], str):
     % for iface in sorted(ifaces):
-${"####"} Interface: **${iface}**
+${"####" | n} Interface: **${iface}**
 
-${r_dict(iface_info(host, iface))}
+${r_dict(iface_info(host, iface)) | n}
     % endfor
   % elif isinstance(ifaces[0], dict):
     % for iface in ifaces:
-${"####"} Interface: **${iface.get('interface_name', 'Unknown')}**
+${"####" | n} Interface: **${iface.get('interface_name', 'Unknown')}**
 
-${r_dict(iface)}
+${r_dict(iface) | n}
 
     % endfor
   % endif
 % endif
 
-${"###"} Storage
+${"###" | n} Storage
 
 % if type(host['ansible_facts'].get('ansible_devices', [])) == list:
-${r_list(host['ansible_facts'].get('ansible_devices', []))}
+${r_list(host['ansible_facts'].get('ansible_devices', [])) | n}
 % else:
-${r_dict(host['ansible_facts'].get('ansible_devices', {}))}
+${r_dict(host['ansible_facts'].get('ansible_devices', {})) | n}
 % endif
 
 % endif
 % endfor
 
-Generated by [ansible-cmdb](https://github.com/Lamkateh/ansible-cmdb) v%%MASTER%% on ${datetime.datetime.now().strftime('%c')}. 
+Generated by [ansible-cmdb](https://github.com/Lamkateh/ansible-cmdb) v${version} on ${datetime.datetime.now().strftime('%c')}. &copy; Ferry Boender and contributors

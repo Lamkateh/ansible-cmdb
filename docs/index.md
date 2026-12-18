@@ -1,6 +1,6 @@
 ## About
 
-[Ansible-cmdb](https://github.com/fboender/ansible-cmdb) takes the output of
+[Ansible-cmdb](https://github.com/Lamkateh/ansible-cmdb) takes the output of
 Ansible's [fact
 gathering](http://docs.ansible.com/ansible/latest/modules/setup_module.html)
 and converts it into a static HTML overview page (and other things) containing
@@ -15,8 +15,6 @@ the groups, host variables, custom variables and machine-local facts.
 ![](https://raw.githubusercontent.com/fboender/ansible-cmdb/master/contrib/screenshot-overview.png)
 
 ![](https://raw.githubusercontent.com/fboender/ansible-cmdb/master/contrib/screenshot-detail.png)
-
-[HTML example](https://rawgit.com/fboender/ansible-cmdb/master/example/html_fancy.html) output.
 
 ## Output formats
 

@@ -1,7 +1,9 @@
 FORK INFORMATIONS
 =================
 
-This is a modernized fork of the original ansible-cmdb project. It includes:
+This is a modernized fork of the original
+[ansible-cmdb](https://github.com/fboender/ansible-cmdb) project by Ferry
+Boender. It includes:
 
 * Python 3.12+ compatibility
 * Modernized packaging (pyproject.toml, setuptools)
@@ -60,9 +62,13 @@ Getting started
 Links to the full documentation can be found below, but here's a rough
 indication of how Ansible-cmdb works to give you an idea:
 
-1. Install Ansible-cmdb from [source, a release
-   package](https://github.com/Lamkateh/ansible-cmdb/releases) or through pip: `pip
-   install ansible-cmdb`.
+1. Install this fork of Ansible-cmdb through pip (`pip install ansible-cmdb`
+   installs the original project instead):
+
+        $ pip install git+https://github.com/Lamkateh/ansible-cmdb.git
+
+   See [docs/installation.md](docs/installation.md) for other ways, including
+   air-gapped installs.
 
 1. Fetch your host's facts through ansible:
 

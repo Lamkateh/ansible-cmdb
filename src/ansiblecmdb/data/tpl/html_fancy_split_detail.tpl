@@ -6,6 +6,7 @@
 <%
 # Default parameter values
 collapsed = to_bool(context.get('collapsed', '0'))
+skip_empty = to_bool(context.get('skip_empty', '0'))
 %>
 
 <% html_header(host['name'], static_url="static") %>

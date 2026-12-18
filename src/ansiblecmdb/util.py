@@ -27,7 +27,7 @@ def deepupdate(target, src, overwrite=True):
     Examples:
     >>> t = {'name': 'Ferry', 'hobbies': ['programming', 'sci-fi']}
     >>> deepupdate(t, {'hobbies': ['gaming']})
-    >>> print t
+    >>> print(t)
     {'name': 'Ferry', 'hobbies': ['programming', 'sci-fi', 'gaming']}
     """
     for k, v in src.items():
@@ -173,3 +173,23 @@ def sql_num(value):
         except (ValueError, OverflowError):
             continue
     return 'NULL'
+
+
+_MD_ESCAPES = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\n': ' ', '\r': ' '}
+
+
+def md_escape(value):
+    """
+    Escape `value` for use as text in Markdown, so it can't add HTML, links,
+    formatting or new lines.
+
+    >>> md_escape('x86_64 _x_')
+    'x86_64 \\\\_x\\\\_'
+    >>> md_escape('[x](javascript:alert(1)) <b>')
+    '\\\\[x\\\\](javascript:alert(1)) &lt;b&gt;'
+    """
+    value = ''.join(
+        _MD_ESCAPES.get(c, '\\' + c if c in '\\`*[]|~' else c) for c in str(value)
+    )
+    # Underscores within words don't start emphasis, so leave those alone
+    return re.sub(r'(?<![^\W_])_|_(?![^\W_])', r'\\_', value)
