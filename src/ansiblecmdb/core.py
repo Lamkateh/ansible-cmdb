@@ -100,9 +100,8 @@ class Ansible(object):
 
     def _handle_inventory(self, inventory_path):
         """
-        Scan inventory. As Ansible is a big mess without any kind of
-        preconceived notion of design, there are several (and I use that word
-        lightly) different ways inventory_path can be handled:
+        Scan inventory. Depending on what inventory_path is, it's handled
+        differently:
 
           - a non-executable file: handled as a Ansible 'hosts' file.
           - an executable file: handled as a dynamic inventory file.
@@ -204,8 +203,7 @@ class Ansible(object):
         """
         Parse a host var file and apply it to host `hostname`.
         """
-        # Check for ansible-vault files, because they're valid yaml for
-        # some reason... (psst, the reason is that yaml sucks)
+        # Check for ansible-vault files, because they're also valid yaml
         with open(path, 'rb') as f:
             first_line = f.readline()
         if first_line.startswith(b'$ANSIBLE_VAULT'):
