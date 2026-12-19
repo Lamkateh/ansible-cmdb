@@ -219,6 +219,8 @@ It takes optional parameters:
 * `skip_pseudo_mounts=0|1`: Leave out mounts that say nothing about disk usage
   from the "Disk usage" column, such as snaps (`squashfs`), `overlay` and
   `tmpfs`. The host details still list them. (default=`0`)
+* `summary=0|1`: Add a [summary](#summary) with statistics about all hosts.
+  (default=`0`)
 
 See [Large inventories](#large-inventories) for when to use `compact`, `lazy`
 and `compress`.
@@ -253,6 +255,34 @@ MySQL database.
     $ ansible-cmdb -t sql -i hosts out > cmdb.sql
     $ echo "CREATE DATABASE ansiblecmdb" | mysql
     $ mysql ansiblecmdb < cmdb.sql
+
+## Summary
+
+With the `summary` parameter, the page opens with statistics about all hosts
+together:
+
+    ansible-cmdb -p summary=1 -i hosts out/ > overview.html
+
+The summary shows:
+
+* The number of hosts, and their total vCPUs, RAM and local disk space.
+* Hosts that need attention: those with a file system that's at least 90% full,
+  with facts older than 7 days, or without any facts.
+* The number of hosts per operating system, `dtap` (if you use it), group, type
+  of virtualization, amount of RAM and hardware model.
+* The fullest file systems, the highest memory usage and the oldest facts.
+
+Click a bar, or the number of hosts that need attention, to see those hosts.
+The "Hosts" tab has the usual overview and details. Links to a host or a search
+open that tab directly.
+
+Pseudo file systems, such as snaps and `tmpfs`, and network file systems don't
+count as disk space. Windows hosts don't report disk or memory usage in the
+facts that ansible-cmdb uses, so they are missing from those numbers. The age of
+facts is determined when the page is generated.
+
+This works with `html_fancy` and `html_fancy_split`, and can be combined with
+the parameters for large inventories.
 
 ## Large inventories
 
