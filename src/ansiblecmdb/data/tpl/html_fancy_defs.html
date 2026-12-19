@@ -203,7 +203,7 @@ ${html_tree(d, sort=sort)}\
 
 ##
 ## Alerts tab (`alerts=1`): the hosts whose facts couldn't be gathered,
-## or that lack local facts that `--alert-rules` asks for.
+## or that lack local facts that the configuration file asks for.
 ##
 
 <%def name="html_alerts(alerts, link_type='none')">
@@ -245,15 +245,18 @@ ${html_tree(d, sort=sort)}\
 
 <%def name="html_summary(hosts, skip_empty=False, link_type='none')">
   <%
-  info = stats.summarize(hosts, skip_empty=skip_empty)
+  old_days = int(context.get('summary_old_days', stats.OLD_DAYS))
+  full_percent = int(context.get('summary_full_percent', stats.FULL_PERCENT))
+  max_items = int(context.get('summary_max_items', stats.MAX_ITEMS))
+  info = stats.summarize(hosts, skip_empty=skip_empty, old_days=old_days, full_percent=full_percent, max_items=max_items)
   with_facts = info['hosts'] - len(info['no_facts'])
 
   def join(indexes):
     return ','.join(str(i) for i in indexes)
 
   alerts = [
-    ("File system {}% full or more".format(stats.FULL_PERCENT), info['full']),
-    ("Facts older than {} days".format(stats.OLD_DAYS), info['old']),
+    ("File system {}% full or more".format(full_percent), info['full']),
+    ("Facts older than {} days".format(old_days), info['old']),
     ("No facts", info['no_facts']),
   ]
   %>

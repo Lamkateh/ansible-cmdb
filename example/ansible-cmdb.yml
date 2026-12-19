@@ -1,0 +1,61 @@
+# Example configuration file for ansible-cmdb. Use it with:
+#
+#   ansible-cmdb --config ansible-cmdb.yml > overview.html
+#
+# Everything is optional. Options on the command line take precedence. Paths are
+# relative to this file. Settings that are commented out show the default.
+
+# Input. `facts` is the <dir> argument of the command line.
+facts: out
+inventory: hosts
+#fact_cache: false
+#limit: "all:!cust.acme"         # No limit by default
+
+# Template, and the columns of the overview
+template: html_fancy
+#columns: [name, os, main_ip]     # All columns by default
+#exclude_cols: [swap_usage]       # None by default
+cust_cols: cust_cols.conf         # A file, or a list of definitions
+
+# Contents of the page
+#collapsed: false
+#host_details: true
+#skip_empty: false
+
+# Large inventories
+compress: true                    # Implies lazy, which implies compact
+#lazy: false
+#compact: false
+skip_pseudo_mounts: true
+
+# The "Summary" tab. Use `summary: true` for the default settings.
+summary:
+  old_days: 7                     # Report facts older than this
+  full_percent: 90                # Report file systems that are at least this full
+  max_items: 10                   # Length of the charts and tables
+
+# The "Alerts" tab. Use `alerts: true` to only report failures to gather facts.
+alerts:
+  local_facts:                    # Local facts that hosts must have
+    - fact: software.redis.version
+      groups: [db, "web*"]
+      exclude_hosts: "*.dev.local"
+      allow_empty: false
+      message: Redis is not registered
+
+# Secrets
+mask: true
+#mask_names: [license, community]  # More names to mask. Implies mask.
+
+# Parameters for custom templates
+#params:
+#  title: My servers
+
+# Reading the inventory with Ansible itself
+#use_ansible_api: false
+#keep_ansible_vars: false
+#keep_services_var: false
+#keep_vault_vars: false
+
+#quiet: false
+#debug: false

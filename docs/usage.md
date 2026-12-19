@@ -47,10 +47,52 @@ You can now open `overview.html` in your browser to view the results.
       --mask-names=MASK_NAMES
                             Comma-separated parts of additional names to mask.
                             Implies '--mask'
-      --alert-rules=ALERT_RULES
-                            Path to a file with the local facts that hosts must
-                            have. Implies '-p alerts=1'
+      --config=CONFIG       Path to a configuration file. Other options take
+                            precedence over it
 
+
+## Configuration file
+
+Instead of passing every option on the command line, you can put them in a YAML
+file:
+
+    facts: out
+    inventory: hosts
+    compress: true
+    skip_pseudo_mounts: true
+    summary: true
+    alerts:
+      local_facts:
+        - backup
+
+Then only pass that file:
+
+    ansible-cmdb --config ansible-cmdb.yml > overview.html
+
+The file is only used if you pass `--config`. Everything in it is optional:
+
+| Setting | Meaning |
+|---------|---------|
+| `facts` | The directory with facts, or a list of them. The `<dir>` argument of the command line. |
+| `inventory`, `columns`, `exclude_cols`, `mask_names` | Like the command line options. Use a list for more than one value. |
+| `template`, `limit` | Like the command line options. |
+| `fact_cache`, `mask`, `quiet`, `debug`, `use_ansible_api`, `keep_ansible_vars`, `keep_services_var`, `keep_vault_vars` | Like the command line options: `true` or `false`. |
+| `cust_cols` | The path of a file with [custom columns](#custom-columns), or a list with the definitions themselves. |
+| `collapsed`, `host_details`, `skip_empty`, `compact`, `lazy`, `compress`, `skip_pseudo_mounts` | The parameters of [html_fancy](#available-templates): `true` or `false`. |
+| `summary` | `true`, `false` or a dictionary with [settings](#summary). |
+| `alerts` | `true`, `false` or a dictionary with the [local facts to require](#required-local-facts). |
+| `params` | Parameters for [custom templates](#custom-templates), as a dictionary. |
+
+* Options on the command line take precedence over the file. Parameters are
+  combined, so `-p summary=0` only turns off the summary. An option such as
+  `--mask` can't be turned off on the command line if the file turns it on.
+* Relative paths are relative to the configuration file.
+* A mistake in the file, such as an unknown setting, stops ansible-cmdb with a
+  message.
+
+See
+[example/ansible-cmdb.yml](https://github.com/Lamkateh/ansible-cmdb/blob/master/example/ansible-cmdb.yml)
+for a file with all settings.
 
 ## Inventory scanning
 
@@ -281,6 +323,14 @@ Click a bar, or the number of hosts that need attention, to see those hosts.
 The "Hosts" tab has the usual overview and details. Links to a host or a search
 open that tab directly.
 
+You can change some numbers in the [configuration file](#configuration-file).
+These are the defaults:
+
+    summary:
+      old_days: 7        # Report facts older than this
+      full_percent: 90   # Report file systems that are at least this full
+      max_items: 10      # Length of the charts and tables
+
 Pseudo file systems, such as snaps and `tmpfs`, and network file systems don't
 count as disk space. Windows hosts don't report disk or memory usage in the
 facts that ansible-cmdb uses, so they are missing from those numbers. The age of
@@ -324,27 +374,25 @@ page. It works with `html_fancy` and `html_fancy_split`, and can be combined wit
 
 The alerts can also include hosts that lack certain [local
 facts](https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_vars_facts.html#facts-d-or-local-facts).
-Describe in a YAML file which ones you require, and from which hosts:
+Describe in the [configuration file](#configuration-file) which ones you
+require, and from which hosts:
 
-    local_facts:
-      # Every host needs /etc/ansible/facts.d/backup.fact, whatever is in it
-      - backup
+    alerts:
+      local_facts:
+        # Every host needs /etc/ansible/facts.d/backup.fact, whatever is in it
+        - backup
 
-      # A fact within it, only for production databases
-      - fact: backup.status.last_run
-        groups: database
-        exclude_hosts: ["*.dev.example.com", "*.test.example.com"]
-        allow_empty: false
-        message: Backups are not configured, see the wiki
+        # A fact within it, only for production databases
+        - fact: backup.status.last_run
+          groups: database
+          exclude_hosts: ["*.dev.example.com", "*.test.example.com"]
+          allow_empty: false
+          message: Backups are not configured, see the wiki
 
-      # Use a list if a name contains a dot
-      - fact: [my.app, version]
-        groups: [web, "app*"]
-        exclude_groups: windows
-
-Then pass that file to ansible-cmdb. This turns on the `alerts` parameter:
-
-    ansible-cmdb --alert-rules alerts.yml -i hosts out/ > overview.html
+        # Use a list if a name contains a dot
+        - fact: [my.app, version]
+          groups: [web, "app*"]
+          exclude_groups: windows
 
 Each rule is the path of a fact below `ansible_local`, or a dictionary:
 
@@ -360,15 +408,15 @@ Each rule is the path of a fact below `ansible_local`, or a dictionary:
 
 Groups and hosts can be one name or a list, and may contain the wildcards `*`,
 `?` and `[...]`. Names are case-sensitive. If a rule has both `groups` and
-`hosts`, a host must match both. Groups come from the inventory, so pass it with
-`-i`.
+`hosts`, a host must match both. Groups come from the
+[inventory](#inventory-scanning), so you need to specify that too.
 
 If a `.fact` file can't be used, for example because the script fails, Ansible
 reports an error instead of the facts. That error is shown in the alert.
 
 Each host is listed once, with everything it lacks. Hosts with another problem,
-such as being unreachable, are only listed with that problem. Mistakes in the
-file stop ansible-cmdb, and it warns about rules that don't apply to any host.
+such as being unreachable, are only listed with that problem. Ansible-cmdb warns
+about rules that don't apply to any host.
 
 ## Large inventories
 

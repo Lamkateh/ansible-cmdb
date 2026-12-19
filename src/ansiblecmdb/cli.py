@@ -22,6 +22,7 @@ from mako import exceptions
 
 import ansiblecmdb
 import ansiblecmdb.alert_rules as alert_rules
+import ansiblecmdb.config as config_file
 import ansiblecmdb.mask as mask
 import ansiblecmdb.render as render
 import ansiblecmdb.util as util
@@ -91,17 +92,21 @@ def get_hosts_files(option):
 
 def get_cust_cols(path):
     """
-    Load custom column definitions.
+    Load custom column definitions. `path` can also be a list with the
+    definitions themselves, from the configuration file.
     """
     required_keys = ["title", "id", "sType", "visible"]
 
-    with open(path, 'r') as f:
-        try:
-            cust_cols = ast.literal_eval(f.read())
-        except Exception as err:
-            sys.stderr.write("Invalid custom columns file: {}\n".format(path))
-            sys.stderr.write("{}\n".format(err))
-            sys.exit(1)
+    if isinstance(path, list):
+        cust_cols = path
+    else:
+        with open(path, 'r') as f:
+            try:
+                cust_cols = ast.literal_eval(f.read())
+            except Exception as err:
+                sys.stderr.write("Invalid custom columns file: {}\n".format(path))
+                sys.stderr.write("{}\n".format(err))
+                sys.exit(1)
 
     # Validate
     for col in cust_cols:
@@ -116,18 +121,6 @@ def get_cust_cols(path):
                 sys.exit(1)
 
     return cust_cols
-
-
-def get_alert_rules(path):
-    """
-    Load the rules for the alerts tab.
-    """
-    try:
-        with open(path, 'r', encoding='utf-8') as f:
-            return alert_rules.parse_rules(f.read())
-    except (OSError, ValueError) as err:
-        sys.stderr.write("Invalid alert rules file: {}\n{}\n".format(path, err))
-        sys.exit(1)
 
 
 def parse_user_params(user_params):
@@ -180,14 +173,28 @@ def main():
                       help="Mask the values of variables and facts that look like secrets (passwords, tokens, keys)")
     parser.add_option("--mask-names", dest="mask_names", action="store", default=None,
                       help="Comma-separated parts of additional names to mask. Implies '--mask'")
-    parser.add_option("--alert-rules", dest="alert_rules", action="store", default=None,
-                      help="Path to a file with the local facts that hosts must have. Implies '-p alerts=1'")
+    parser.add_option("--config", dest="config", action="store", default=None,
+                      help="Path to a configuration file. Other options take precedence over it")
 
     (options, args) = parser.parse_args()
 
+    config = config_file.Config()
+    if options.config is not None:
+        try:
+            config = config_file.load(options.config)
+        except (OSError, ValueError) as err:
+            sys.stderr.write("Invalid configuration file: {}\n{}\n".format(options.config, err))
+            sys.exit(1)
+        if options.debug:
+            config.options.pop('quiet', None)
+        # Parse the arguments again, on top of the configuration
+        parser.set_defaults(**config.options)
+        (options, args) = parser.parse_args()
+        args = args or config.facts
+
     if len(args) < 1:
         parser.print_usage()
-        sys.stderr.write("The <dir> argument is mandatory\n")
+        sys.stderr.write("The <dir> argument is mandatory, unless the configuration file has 'facts'\n")
         sys.exit(1)
 
     if options.quiet:
@@ -201,8 +208,6 @@ def main():
     if options.cust_cols is not None:
         cust_cols = get_cust_cols(options.cust_cols)
 
-    rules = get_alert_rules(options.alert_rules) if options.alert_rules is not None else []
-
     # Handle template params
     params = {
         'lib_dir': data_dir,  # Backwards compatibility for custom templates < ansible-cmdb v1.7
@@ -213,8 +218,7 @@ def main():
         'exclude_columns': None,
         'cust_cols': cust_cols
     }
-    if options.alert_rules is not None:
-        params['alerts'] = '1'
+    params.update(config.params)
     params.update(parse_user_params(options.params))
     if options.columns is not None:
         params['columns'] = options.columns.split(',')
@@ -254,7 +258,7 @@ def main():
     try:
         hosts = ansible.get_hosts()
         # Before masking, which can replace a fact together with the ones in it
-        rule_problems, unused_rules = alert_rules.check_hosts(hosts, rules)
+        rule_problems, unused_rules = alert_rules.check_hosts(hosts, config.rules)
         if not options.limit:
             for number in unused_rules:
                 log.warning("Alert rule {} doesn't apply to any host".format(number))

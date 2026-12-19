@@ -54,6 +54,7 @@ Features
 * Adding and extending facts of existing hosts and manually adding entirely
   new hosts.
 * Custom columns
+* An optional [configuration file](example/ansible-cmdb.yml) for all settings
 
 
 Getting started

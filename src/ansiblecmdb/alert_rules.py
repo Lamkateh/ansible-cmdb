@@ -1,10 +1,8 @@
 """
-User-defined rules (`--alert-rules`) for the alerts tab of html_fancy. They
-tell which local facts hosts must have.
+User-defined rules for the alerts tab of html_fancy, from the configuration
+file. They tell which local facts hosts must have.
 """
 from fnmatch import fnmatchcase
-
-import yaml
 
 _HOST_KEYS = ('hosts', 'exclude_hosts', 'groups', 'exclude_groups')
 _KEYS = ('fact', 'message', 'allow_empty') + _HOST_KEYS
@@ -19,7 +17,7 @@ _MISSING = object()
 
 class InvalidRules(ValueError):
     """
-    Raised if the file with rules can't be used.
+    Raised if the rules can't be used.
     """
 
 
@@ -56,18 +54,14 @@ def _parse_rule(rule, number):
     return result
 
 
-def parse_rules(contents):
+def parse_rules(rules):
     """
-    Parse the contents of a file with rules. Raises InvalidRules if there's
-    anything wrong with it, so that a typo doesn't go unnoticed.
+    Check a list of rules and fill in the defaults. Raises InvalidRules if
+    there's anything wrong with them.
     """
-    try:
-        data = yaml.safe_load(contents)
-    except yaml.YAMLError as err:
-        raise InvalidRules(str(err)) from None
-    if not isinstance(data, dict) or list(data) != ['local_facts'] or not isinstance(data['local_facts'], list):
-        raise InvalidRules("expected a single key 'local_facts' with a list of rules")
-    return [_parse_rule(rule, number) for number, rule in enumerate(data['local_facts'], 1)]
+    if not isinstance(rules, list):
+        raise InvalidRules("expected a list of rules")
+    return [_parse_rule(rule, number) for number, rule in enumerate(rules, 1)]
 
 
 def _applies(rule, name, host):
@@ -110,7 +104,7 @@ def check_hosts(hosts, rules):
 
     Hosts without any facts are left out, since they are reported already.
 
-    >>> rules = parse_rules('local_facts: [backup.status, {fact: raid, groups: physical}]')
+    >>> rules = parse_rules(['backup.status', {'fact': 'raid', 'groups': 'physical'}])
     >>> check_hosts({'a': {'ansible_facts': {'ansible_local': {'backup': {}}}}}, rules)
     ({'a': ['backup.status: is missing']}, [2])
     """
