@@ -65,7 +65,7 @@ def _ram_size(ram_mb):
     return next(label for limit, label in RAM_SIZES if ram_mb / 1024 <= limit)
 
 
-def _age_days(facts, now):
+def facts_age(facts, now):
     """
     Return how many days ago the facts were gathered, or None if unknown.
     """
@@ -79,7 +79,7 @@ def _age_days(facts, now):
         return None
 
 
-def _file_systems(facts):
+def file_systems(facts):
     """
     Return the local file systems as (mount point, used, total), in bytes. Each
     device is returned once, even if it's mounted in several places.
@@ -178,7 +178,7 @@ def summarize(hosts, skip_empty=False, now=None, old_days=OLD_DAYS, full_percent
                                 'percent': min(_number(memory['nocache']['used']) / total * 100, 100)})
 
         is_full = False
-        for mount, used, total in _file_systems(facts):
+        for mount, used, total in file_systems(facts):
             disk_used += used
             disk_total += total
             percent = used / total * 100
@@ -187,7 +187,7 @@ def summarize(hosts, skip_empty=False, now=None, old_days=OLD_DAYS, full_percent
         if is_full:
             full.append(index)
 
-        age = _age_days(facts, now)
+        age = facts_age(facts, now)
         if age is not None and age > old_days:
             old.append(index)
             old_rows.append({'host': name, 'date': facts['ansible_date_time']['iso8601'], 'days': int(age)})

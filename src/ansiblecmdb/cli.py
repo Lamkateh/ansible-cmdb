@@ -257,16 +257,18 @@ def main():
 
     try:
         hosts = ansible.get_hosts()
-        # Before masking, which can replace a fact together with the ones in it
-        rule_problems, unused_rules = alert_rules.check_hosts(hosts, config.rules)
-        if not options.limit:
-            for number in unused_rules:
-                log.warning("Alert rule {} doesn't apply to any host".format(number))
+        all_hosts = hosts
         if options.mask or options.mask_names:
             extra_names = [name.strip() for name in (options.mask_names or '').split(',')]
             extra_names = [name for name in extra_names if name]
             hosts = mask.mask_hosts(hosts, extra_names)
-            rule_problems = mask.mask_hosts(rule_problems, extra_names)
+        # Masking changes values, and can replace a fact together with the ones
+        # in it. So the rules are checked without it, but messages only contain
+        # values that aren't masked.
+        rule_problems, unused_rules = alert_rules.check_hosts(all_hosts, config.rules, shown_hosts=hosts)
+        if not options.limit:
+            for rule in unused_rules:
+                log.warning("Alert {} doesn't apply to any host".format(rule))
         # Hosts that only have an unreadable file can't be matched to a limit
         params['fact_errors'] = {name: error for name, error in ansible.fact_errors.items()
                                  if name in hosts or not options.limit}
