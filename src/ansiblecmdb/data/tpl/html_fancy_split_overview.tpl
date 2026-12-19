@@ -33,7 +33,7 @@ if host_details is False:
 $(document).ready( function () {
   <% js_init_host_overview(cols) %>
   % if summary_mode():
-  <% js_summary() %>
+  <% js_summary(link_type=link_type) %>
   % endif
   <% js_ev_collapse() %>
 });

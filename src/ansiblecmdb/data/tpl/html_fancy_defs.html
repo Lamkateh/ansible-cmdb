@@ -678,7 +678,7 @@ ${name}\
   });
 </%def>
 
-<%def name="js_summary()">
+<%def name="js_summary(link_type='none')">
   // Switch between the summary and the hosts. Must come after
   // js_init_host_overview().
   function cmdbShowView(view) {
@@ -725,25 +725,56 @@ ${name}\
     table.draw();
   });
 
-  // Open the details of a host
-  function cmdbShowHost(name) {
-    var header = $('#hosts h3').filter(function () { return this.id === name; });
-    if (header.length) {
-      cmdbShowView('hosts');
-      header.addClass('uncollapsed').removeClass('collapsed').next().removeClass('collapsed');
-    }
-  }
+  % if link_type == 'anchor':
   // The browser scrolls to the host after this
   $('#summary a.host').on('click', function () {
-    cmdbShowHost($(this).text());
+    cmdbShowView('hosts');
+    cmdbOpenHost(this.hash);
   });
   // Back and forward buttons, or an edited address
   $(window).on('hashchange', function () {
-    if (location.hash.length > 1 && document.body.className === 'view-summary') {
-      cmdbShowHost(decodeURIComponent(location.hash.slice(1)));
-      var target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-      if (target) { target.scrollIntoView(); }
+    if (document.body.className === 'view-summary' && cmdbFindHost(location.hash).length) {
+      cmdbShowView('hosts');
+      cmdbOpenHost(location.hash).get(0).scrollIntoView();
     }
+  });
+  % endif
+</%def>
+
+<%def name="js_host_links()">
+  // Links to a host, such as overview.html#db1.example.com. Must come after
+  // everything else that changes the page when it's loaded.
+  function cmdbFindHost(hash) {
+    var name;
+    try {
+      name = decodeURIComponent(hash.slice(1));
+    } catch (e) {
+      name = hash.slice(1);
+    }
+    return $('#hosts h3').filter(function () { return this.id === name; });
+  }
+
+  function cmdbOpenHost(hash) {
+    var header = cmdbFindHost(hash);
+    header.addClass('uncollapsed').removeClass('collapsed').next().removeClass('collapsed');
+    return header;
+  }
+
+  var linkedHost = cmdbOpenHost(location.hash);
+  // The browser has already scrolled to the host, but setting up the overview
+  // scrolled back to the search field.
+  if (linkedHost.length) {
+    linkedHost.get(0).scrollIntoView();
+    % if lazy_mode():
+    lazyTarget = linkedHost.get(0);
+    % endif
+  }
+  $(window).on('hashchange', function () {
+    % if lazy_mode():
+    lazyTarget = cmdbOpenHost(location.hash).get(0);
+    % else:
+    cmdbOpenHost(location.hash);
+    % endif
   });
 </%def>
 
@@ -810,6 +841,12 @@ ${name}\
     });
   }
 
+  // The host that a link went to (see js_host_links()). Rendering the hosts
+  // around it can move it away, mostly at the end of the page, so it's kept in
+  // place until the user does something.
+  var lazyTarget = null;
+  $(window).on('wheel touchstart mousedown keydown', function () { lazyTarget = null; });
+
   // Details within this distance of the visible part of the page are rendered.
   var lazyMargin = 1000;
   var lazyDetails = document.querySelectorAll('#hosts div.lazy');
@@ -860,6 +897,9 @@ ${name}\
       lazyBusy = true;
       cmdbRender(best).then(function () {
         lazyBusy = false;
+        if (lazyTarget) {
+          lazyTarget.scrollIntoView();
+        }
         requestAnimationFrame(lazyNext);
       });
     }
