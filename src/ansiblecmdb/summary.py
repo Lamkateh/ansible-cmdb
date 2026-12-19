@@ -6,6 +6,7 @@ import math
 
 from ansiblecmdb.facts import is_pseudo_mount
 
+# Defaults of the settings in the configuration file.
 # Facts older than this many days are reported as old
 OLD_DAYS = 7
 # File systems that are at least this full (in percent) are reported
@@ -110,7 +111,7 @@ class _Counter:
     def add(self, value, index):
         self.values.setdefault(value, []).append(index)
 
-    def chart(self, title, other=True, order=None):
+    def chart(self, title, max_items, other=True, order=None):
         """
         Return the most common values. With `other`, the remaining ones are
         combined. With `order`, all values are returned in that order.
@@ -121,7 +122,7 @@ class _Counter:
         else:
             items = sorted(self.values.items(), key=lambda item: (-len(item[1]), item[0]))
             # Don't combine a single value: it takes as much space by itself
-            limit = MAX_ITEMS if len(items) > MAX_ITEMS + 1 else len(items)
+            limit = max_items if len(items) > max_items + 1 else len(items)
             items, rest = items[:limit], items[limit:]
         bars = [{'label': value, 'hosts': hosts} for value, hosts in items]
         if rest and other:
@@ -133,13 +134,13 @@ class _Counter:
                 'max': max((len(bar['hosts']) for bar in bars), default=0)}
 
 
-def summarize(hosts, skip_empty=False, now=None):
+def summarize(hosts, skip_empty=False, now=None, old_days=OLD_DAYS, full_percent=FULL_PERCENT, max_items=MAX_ITEMS):
     """
     Return statistics about `hosts`, a dictionary of hosts by name.
 
     Lists of hosts contain the positions of the hosts in the overview table,
     which is sorted by name and leaves out hosts without facts if `skip_empty`
-    is True.
+    is True. See the constants of the same name for the other arguments.
     """
     now = now or datetime.datetime.now(datetime.timezone.utc)
     names = [name for name, host in sorted(hosts.items()) if not skip_empty or 'ansible_facts' in host]
@@ -181,25 +182,25 @@ def summarize(hosts, skip_empty=False, now=None):
             disk_used += used
             disk_total += total
             percent = used / total * 100
-            is_full = is_full or percent >= FULL_PERCENT
+            is_full = is_full or percent >= full_percent
             disk_rows.append({'host': name, 'mount': mount, 'total': total, 'percent': percent})
         if is_full:
             full.append(index)
 
         age = _age_days(facts, now)
-        if age is not None and age > OLD_DAYS:
+        if age is not None and age > old_days:
             old.append(index)
             old_rows.append({'host': name, 'date': facts['ansible_date_time']['iso8601'], 'days': int(age)})
 
     charts = [
-        systems.chart('Operating system'),
+        systems.chart('Operating system', max_items),
         # Pointless if it isn't set for any host
-        dtap.chart('DTAP') if set(dtap.values) != {'Not set'} else None,
+        dtap.chart('DTAP', max_items) if set(dtap.values) != {'Not set'} else None,
         # Hosts can be in several groups, so a total of the rest says nothing
-        groups.chart('Largest groups', other=False),
-        virtualization.chart('Virtualization'),
-        ram_sizes.chart('RAM per host', order=[label for _, label in RAM_SIZES] + ['Unknown']),
-        products.chart('Hardware'),
+        groups.chart('Largest groups', max_items, other=False),
+        virtualization.chart('Virtualization', max_items),
+        ram_sizes.chart('RAM per host', max_items, order=[label for _, label in RAM_SIZES] + ['Unknown']),
+        products.chart('Hardware', max_items),
     ]
     disk_rows.sort(key=lambda row: -row['percent'])
     memory_rows.sort(key=lambda row: -row['percent'])
@@ -214,10 +215,10 @@ def summarize(hosts, skip_empty=False, now=None):
         'old': old,
         'no_facts': no_facts,
         'charts': [chart for chart in charts if chart and chart['bars']],
-        'disk_rows': disk_rows[:MAX_ITEMS],
-        'memory_rows': memory_rows[:MAX_ITEMS],
-        'old_rows': old_rows[:MAX_ITEMS],
-        'no_facts_rows': no_facts_rows[:MAX_ITEMS],
+        'disk_rows': disk_rows[:max_items],
+        'memory_rows': memory_rows[:max_items],
+        'old_rows': old_rows[:max_items],
+        'no_facts_rows': no_facts_rows[:max_items],
     }
 
 

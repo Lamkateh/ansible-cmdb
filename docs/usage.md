@@ -47,7 +47,52 @@ You can now open `overview.html` in your browser to view the results.
       --mask-names=MASK_NAMES
                             Comma-separated parts of additional names to mask.
                             Implies '--mask'
+      --config=CONFIG       Path to a configuration file. Other options take
+                            precedence over it
 
+
+## Configuration file
+
+Instead of passing every option on the command line, you can put them in a YAML
+file:
+
+    facts: out
+    inventory: hosts
+    compress: true
+    skip_pseudo_mounts: true
+    summary: true
+    alerts:
+      local_facts:
+        - backup
+
+Then only pass that file:
+
+    ansible-cmdb --config ansible-cmdb.yml > overview.html
+
+The file is only used if you pass `--config`. Everything in it is optional:
+
+| Setting | Meaning |
+|---------|---------|
+| `facts` | The directory with facts, or a list of them. The `<dir>` argument of the command line. |
+| `inventory`, `columns`, `exclude_cols`, `mask_names` | Like the command line options. Use a list for more than one value. |
+| `template`, `limit` | Like the command line options. |
+| `fact_cache`, `mask`, `quiet`, `debug`, `use_ansible_api`, `keep_ansible_vars`, `keep_services_var`, `keep_vault_vars` | Like the command line options: `true` or `false`. |
+| `cust_cols` | The path of a file with [custom columns](#custom-columns), or a list with the definitions themselves. |
+| `collapsed`, `host_details`, `skip_empty`, `compact`, `lazy`, `compress`, `skip_pseudo_mounts` | The parameters of [html_fancy](#available-templates): `true` or `false`. |
+| `summary` | `true`, `false` or a dictionary with [settings](#summary). |
+| `alerts` | `true`, `false` or a dictionary with the [local facts to require](#required-local-facts). |
+| `params` | Parameters for [custom templates](#custom-templates), as a dictionary. |
+
+* Options on the command line take precedence over the file. Parameters are
+  combined, so `-p summary=0` only turns off the summary. An option such as
+  `--mask` can't be turned off on the command line if the file turns it on.
+* Relative paths are relative to the configuration file.
+* A mistake in the file, such as an unknown setting, stops ansible-cmdb with a
+  message.
+
+See
+[example/ansible-cmdb.yml](https://github.com/Lamkateh/ansible-cmdb/blob/master/example/ansible-cmdb.yml)
+for a file with all settings.
 
 ## Inventory scanning
 
@@ -221,6 +266,8 @@ It takes optional parameters:
   `tmpfs`. The host details still list them. (default=`0`)
 * `summary=0|1`: Add a [summary](#summary) with statistics about all hosts.
   (default=`0`)
+* `alerts=0|1`: Add a tab with [alerts](#alerts): hosts with problems with their
+  facts. (default=`0`)
 
 See [Large inventories](#large-inventories) for when to use `compact`, `lazy`
 and `compress`.
@@ -276,6 +323,14 @@ Click a bar, or the number of hosts that need attention, to see those hosts.
 The "Hosts" tab has the usual overview and details. Links to a host or a search
 open that tab directly.
 
+You can change some numbers in the [configuration file](#configuration-file).
+These are the defaults:
+
+    summary:
+      old_days: 7        # Report facts older than this
+      full_percent: 90   # Report file systems that are at least this full
+      max_items: 10      # Length of the charts and tables
+
 Pseudo file systems, such as snaps and `tmpfs`, and network file systems don't
 count as disk space. Windows hosts don't report disk or memory usage in the
 facts that ansible-cmdb uses, so they are missing from those numbers. The age of
@@ -283,6 +338,85 @@ facts is determined when the page is generated.
 
 This works with `html_fancy` and `html_fancy_split`, and can be combined with
 the parameters for large inventories.
+
+## Alerts
+
+With the `alerts` parameter, the page has an "Alerts" tab with the hosts whose
+facts could not be gathered or read:
+
+    ansible-cmdb -p alerts=1 -i hosts out/ > overview.html
+
+A red badge on the tab shows the number of hosts. It's absent if there are no
+problems. Each host is listed with the message from Ansible, if there is one,
+and one of these problems:
+
+* **Unreachable**: Ansible couldn't connect to the host.
+* **Gathering failed**: Ansible could connect, but reported an error. The host may
+  still have some facts.
+* **Unreadable facts**: The file in the facts directory is not valid, for example
+  because it's empty or incomplete. If the host isn't in the inventory either,
+  this tab is the only place in the page that mentions it. With `--limit`, such
+  hosts are left out.
+* **No facts**: There are no facts for the host, for example because it's in the
+  inventory but facts were never gathered.
+* **Missing local facts**: The host lacks [local facts that you
+  require](#required-local-facts).
+
+Ansible doesn't store errors in a fact cache, so with `--fact-cache` a host that
+can't be reached keeps its earlier facts and is not listed. The
+[summary](#summary) shows which facts are old.
+
+This tab also lists the hosts that `skip_empty` leaves out of the rest of the
+page. It works with `html_fancy` and `html_fancy_split`, and can be combined with
+`summary`, which remains the first tab.
+
+### Required local facts
+
+The alerts can also include hosts that lack certain [local
+facts](https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_vars_facts.html#facts-d-or-local-facts).
+Describe in the [configuration file](#configuration-file) which ones you
+require, and from which hosts:
+
+    alerts:
+      local_facts:
+        # Every host needs /etc/ansible/facts.d/backup.fact, whatever is in it
+        - backup
+
+        # A fact within it, only for production databases
+        - fact: backup.status.last_run
+          groups: database
+          exclude_hosts: ["*.dev.example.com", "*.test.example.com"]
+          allow_empty: false
+          message: Backups are not configured, see the wiki
+
+        # Use a list if a name contains a dot
+        - fact: [my.app, version]
+          groups: [web, "app*"]
+          exclude_groups: windows
+
+Each rule is the path of a fact below `ansible_local`, or a dictionary:
+
+| Key              | Meaning                                                          |
+|------------------|------------------------------------------------------------------|
+| `fact`           | The path of the fact, separated by dots or as a list. Mandatory. |
+| `groups`         | Only check hosts in at least one of these groups.                |
+| `exclude_groups` | Don't check hosts in any of these groups.                        |
+| `hosts`          | Only check hosts with one of these names.                        |
+| `exclude_hosts`  | Don't check hosts with one of these names.                       |
+| `allow_empty`    | With `false`, a fact that is empty or null counts as missing. `0` and `false` are not empty. (default=`true`) |
+| `message`        | The text to show instead of "is missing" or "is empty".          |
+
+Groups and hosts can be one name or a list, and may contain the wildcards `*`,
+`?` and `[...]`. Names are case-sensitive. If a rule has both `groups` and
+`hosts`, a host must match both. Groups come from the
+[inventory](#inventory-scanning), so you need to specify that too.
+
+If a `.fact` file can't be used, for example because the script fails, Ansible
+reports an error instead of the facts. That error is shown in the alert.
+
+Each host is listed once, with everything it lacks. Hosts with another problem,
+such as being unreachable, are only listed with that problem. Ansible-cmdb warns
+about rules that don't apply to any host.
 
 ## Large inventories
 

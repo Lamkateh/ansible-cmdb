@@ -24,8 +24,8 @@ if host_details is False:
 
 <% html_header("Ansible Overview") %>
 <% html_header_bar("Host overview") %>
-% if summary_mode():
-  <% html_summary(hosts, skip_empty=skip_empty, link_type=link_type) %>
+% if views_mode():
+  <% html_views(hosts, skip_empty=skip_empty, link_type=link_type) %>
 % endif
 <% html_col_toggles(cols) %>
 <% html_host_overview(cols, hosts, skip_empty=skip_empty, link_type=link_type) %>
@@ -37,8 +37,11 @@ if host_details is False:
 <script>
 $(document).ready( function () {
   <% js_init_host_overview(cols) %>
+  % if views_mode():
+  <% js_views(link_type=link_type) %>
+  % endif
   % if summary_mode():
-  <% js_summary(link_type=link_type) %>
+  <% js_summary() %>
   % endif
   % if lazy_mode():
   <% js_lazy_details() %>
@@ -51,8 +54,8 @@ $(document).ready( function () {
 
   // Show host name in header bar when scrolling
   $( window ).scroll(function() {
-  % if summary_mode():
-    if (document.body.className === 'view-summary') { return; }
+  % if views_mode():
+    if (document.body.className !== 'view-hosts') { return; }
   % endif
     var scrollTop = $(window).scrollTop();
     var curElem = false;

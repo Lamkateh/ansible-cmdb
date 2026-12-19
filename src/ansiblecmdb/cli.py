@@ -21,6 +21,8 @@ from importlib.metadata import version
 from mako import exceptions
 
 import ansiblecmdb
+import ansiblecmdb.alert_rules as alert_rules
+import ansiblecmdb.config as config_file
 import ansiblecmdb.mask as mask
 import ansiblecmdb.render as render
 import ansiblecmdb.util as util
@@ -90,17 +92,21 @@ def get_hosts_files(option):
 
 def get_cust_cols(path):
     """
-    Load custom column definitions.
+    Load custom column definitions. `path` can also be a list with the
+    definitions themselves, from the configuration file.
     """
     required_keys = ["title", "id", "sType", "visible"]
 
-    with open(path, 'r') as f:
-        try:
-            cust_cols = ast.literal_eval(f.read())
-        except Exception as err:
-            sys.stderr.write("Invalid custom columns file: {}\n".format(path))
-            sys.stderr.write("{}\n".format(err))
-            sys.exit(1)
+    if isinstance(path, list):
+        cust_cols = path
+    else:
+        with open(path, 'r') as f:
+            try:
+                cust_cols = ast.literal_eval(f.read())
+            except Exception as err:
+                sys.stderr.write("Invalid custom columns file: {}\n".format(path))
+                sys.stderr.write("{}\n".format(err))
+                sys.exit(1)
 
     # Validate
     for col in cust_cols:
@@ -167,12 +173,28 @@ def main():
                       help="Mask the values of variables and facts that look like secrets (passwords, tokens, keys)")
     parser.add_option("--mask-names", dest="mask_names", action="store", default=None,
                       help="Comma-separated parts of additional names to mask. Implies '--mask'")
+    parser.add_option("--config", dest="config", action="store", default=None,
+                      help="Path to a configuration file. Other options take precedence over it")
 
     (options, args) = parser.parse_args()
 
+    config = config_file.Config()
+    if options.config is not None:
+        try:
+            config = config_file.load(options.config)
+        except (OSError, ValueError) as err:
+            sys.stderr.write("Invalid configuration file: {}\n{}\n".format(options.config, err))
+            sys.exit(1)
+        if options.debug:
+            config.options.pop('quiet', None)
+        # Parse the arguments again, on top of the configuration
+        parser.set_defaults(**config.options)
+        (options, args) = parser.parse_args()
+        args = args or config.facts
+
     if len(args) < 1:
         parser.print_usage()
-        sys.stderr.write("The <dir> argument is mandatory\n")
+        sys.stderr.write("The <dir> argument is mandatory, unless the configuration file has 'facts'\n")
         sys.exit(1)
 
     if options.quiet:
@@ -196,6 +218,7 @@ def main():
         'exclude_columns': None,
         'cust_cols': cust_cols
     }
+    params.update(config.params)
     params.update(parse_user_params(options.params))
     if options.columns is not None:
         params['columns'] = options.columns.split(',')
@@ -234,9 +257,20 @@ def main():
 
     try:
         hosts = ansible.get_hosts()
+        # Before masking, which can replace a fact together with the ones in it
+        rule_problems, unused_rules = alert_rules.check_hosts(hosts, config.rules)
+        if not options.limit:
+            for number in unused_rules:
+                log.warning("Alert rule {} doesn't apply to any host".format(number))
         if options.mask or options.mask_names:
             extra_names = [name.strip() for name in (options.mask_names or '').split(',')]
-            hosts = mask.mask_hosts(hosts, [name for name in extra_names if name])
+            extra_names = [name for name in extra_names if name]
+            hosts = mask.mask_hosts(hosts, extra_names)
+            rule_problems = mask.mask_hosts(rule_problems, extra_names)
+        # Hosts that only have an unreadable file can't be matched to a limit
+        params['fact_errors'] = {name: error for name, error in ansible.fact_errors.items()
+                                 if name in hosts or not options.limit}
+        params['rule_problems'] = rule_problems
         output = renderer.render(hosts, params)
         if output:
             sys.stdout.buffer.write(output.lstrip())

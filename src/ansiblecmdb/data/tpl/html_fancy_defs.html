@@ -13,6 +13,7 @@
 <%! from ansiblecmdb.util import to_bool, to_js, static_text, static_data_uri, html_tree, lazy_payload %>
 <%! from ansiblecmdb.facts import iface_info, iface_networks, is_pseudo_mount %>
 <%! from ansiblecmdb import summary as stats %>
+<%! from ansiblecmdb.alerts import find_alerts %>
 <%! from markupsafe import Markup %>
 <%! from urllib.parse import quote %>
 <%! from mako.template import Template %>
@@ -146,6 +147,93 @@ ${html_tree(d, sort=sort)}\
 </%def>
 
 ##
+## Tabs (`summary=1` and/or `alerts=1`). Only one view is shown at a time. The
+## tabs are only added to the page if one of the options is on.
+##
+
+<%def name="alerts_mode()"><%
+  return to_bool(context.get('alerts', '0'))
+%></%def>
+
+<%def name="views_mode()"><%
+  return summary_mode() or alerts_mode()
+%></%def>
+
+<%def name="html_views(hosts, skip_empty=False, link_type='none')">
+  <%
+  default_view = 'summary' if summary_mode() else 'hosts'
+  alerts = find_alerts(hosts, context.get('fact_errors', None), context.get('rule_problems', None), skip_empty=skip_empty) if alerts_mode() else []
+  views = [('summary', 'Summary')] if summary_mode() else []
+  views.append(('hosts', 'Hosts'))
+  if alerts_mode():
+    views.append(('alerts', 'Alerts'))
+  %>
+  <style type="text/css">
+    #views { margin: 94px 32px 0px 32px; border-bottom: 1px solid #C0C0C0; }
+    #views button { font-size: 1em; padding: 10px 20px; border: 0; border-bottom: 3px solid transparent; background: none; color: #505050; cursor: pointer; }
+    #views button[aria-pressed=true] { border-bottom-color: #0071b8; color: #000000; font-weight: bold; }
+    #views .badge { display: inline-block; min-width: 10px; margin-left: 4px; padding: 3px 5px; border-radius: 10px; background-color: #c62828; color: #FFFFFF; font-size: 12px; line-height: 12px; font-weight: bold; text-align: center; }
+    #views ~ #col_toggles { margin-top: 32px; }
+    body:not(.view-hosts) #col_toggles, body:not(.view-hosts) #host_overview, body:not(.view-hosts) #hosts { display: none; }
+    body:not(.view-summary) #summary, body:not(.view-alerts) #alerts { display: none; }
+    /* DataTables sets a fixed width, which is wrong if the table was hidden */
+    #host_overview_tbl { width: 100% !important; }
+  </style>
+  <nav id="views">
+    % for view, title in views:
+    <button type="button" data-view="${view}" aria-pressed="${'true' if view == default_view else 'false'}">${title}\
+    % if view == 'alerts' and alerts:
+ <span class="badge">${len(alerts)}</span>\
+    % endif
+</button>
+    % endfor
+  </nav>
+  <script>
+    // Done here, so the other views aren't visible while the page loads. Links
+    // to a host or to a search open the hosts directly.
+    document.body.className = (location.hash.length > 1 || /[?&]search=/.test(location.search)) ? 'view-hosts' : 'view-${default_view}';
+  </script>
+  % if summary_mode():
+    <% html_summary(hosts, skip_empty=skip_empty, link_type=link_type) %>
+  % endif
+  % if alerts_mode():
+    <% html_alerts(alerts, link_type=link_type) %>
+  % endif
+</%def>
+
+##
+## Alerts tab (`alerts=1`): the hosts whose facts couldn't be gathered,
+## or that lack local facts that the configuration file asks for.
+##
+
+<%def name="html_alerts(alerts, link_type='none')">
+  <style type="text/css">
+    #alerts { margin: 32px 32px 80px 32px; color: #303030; line-height: 1.3; }
+    #alerts h2 { font-size: 1.4em; color: #606060; margin-bottom: 12px; }
+    #alerts a { color: #005c9d; }
+    #alerts table { width: 100%; margin-top: 16px; }
+    #alerts th { text-align: left; font-weight: bold; color: #707070; padding: 8px 24px 8px 0px; border-bottom: 1px solid #C0C0C0; }
+    #alerts td { padding: 8px 24px 8px 0px; border-bottom: 1px solid #F0F0F0; }
+    #alerts td.problem { white-space: nowrap; }
+    #alerts td.msg { white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
+  <div id="alerts">
+    <h2>Alerts</h2>
+    % if alerts:
+    <p>${'1 host has' if len(alerts) == 1 else '{:,} hosts have'.format(len(alerts))} problems with facts.</p>
+    <table>
+      <tr><th>Host</th><th>Problem</th><th>Message</th></tr>
+      % for alert in alerts:
+      <tr><td>${summary_link(alert['host'], link_type if alert['listed'] else 'none')}</td><td class="problem">${alert['problem']}</td><td class="msg">${alert['msg']}</td></tr>
+      % endfor
+    </table>
+    % else:
+    <p>No problems with the facts of any host.</p>
+    % endif
+  </div>
+</%def>
+
+##
 ## Summary view (`summary=1`): statistics about all hosts, shown instead of the
 ## host overview and details until the user switches to those. It's only added
 ## to the page if the option is on.
@@ -157,28 +245,22 @@ ${html_tree(d, sort=sort)}\
 
 <%def name="html_summary(hosts, skip_empty=False, link_type='none')">
   <%
-  info = stats.summarize(hosts, skip_empty=skip_empty)
+  old_days = int(context.get('summary_old_days', stats.OLD_DAYS))
+  full_percent = int(context.get('summary_full_percent', stats.FULL_PERCENT))
+  max_items = int(context.get('summary_max_items', stats.MAX_ITEMS))
+  info = stats.summarize(hosts, skip_empty=skip_empty, old_days=old_days, full_percent=full_percent, max_items=max_items)
   with_facts = info['hosts'] - len(info['no_facts'])
 
   def join(indexes):
     return ','.join(str(i) for i in indexes)
 
   alerts = [
-    ("File system {}% full or more".format(stats.FULL_PERCENT), info['full']),
-    ("Facts older than {} days".format(stats.OLD_DAYS), info['old']),
+    ("File system {}% full or more".format(full_percent), info['full']),
+    ("Facts older than {} days".format(old_days), info['old']),
     ("No facts", info['no_facts']),
   ]
   %>
   <style type="text/css">
-    #views { margin: 94px 32px 0px 32px; border-bottom: 1px solid #C0C0C0; }
-    #views button { font-size: 1em; padding: 10px 20px; border: 0; border-bottom: 3px solid transparent; background: none; color: #505050; cursor: pointer; }
-    #views button[aria-pressed=true] { border-bottom-color: #0071b8; color: #000000; font-weight: bold; }
-    #views ~ #col_toggles { margin-top: 32px; }
-    body.view-summary #col_toggles, body.view-summary #host_overview, body.view-summary #hosts { display: none; }
-    body.view-hosts #summary { display: none; }
-    /* DataTables sets a fixed width, which is wrong if the table was hidden */
-    #host_overview_tbl { width: 100% !important; }
-
     #summary { margin: 32px 32px 80px 32px; color: #303030; line-height: 1.3; }
     #summary button { font-size: 1em; color: inherit; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; }
     #summary a { color: #005c9d; }
@@ -207,15 +289,6 @@ ${html_tree(d, sort=sort)}\
     #summary_filter { display: none; margin: 16px 0px 0px 16px; color: #303030; }
     #summary_filter button { font-size: 1em; margin-left: 12px; padding: 4px 10px; cursor: pointer; }
   </style>
-  <nav id="views">
-    <button type="button" data-view="summary" aria-pressed="true">Summary</button>
-    <button type="button" data-view="hosts" aria-pressed="false">Hosts</button>
-  </nav>
-  <script>
-    // Done here, so the hosts aren't visible while the page loads. Links to a
-    // host or to a search open the hosts directly.
-    document.body.className = (location.hash.length > 1 || /[?&]search=/.test(location.search)) ? 'view-hosts' : 'view-summary';
-  </script>
   <div id="summary">
     <div class="tiles">
       <div class="tile"><span>Hosts</span><span class="value">${'{:,}'.format(info['hosts'])}</span><span class="sub">${'{:,}'.format(with_facts)} with facts</span></div>
@@ -678,30 +751,46 @@ ${name}\
   });
 </%def>
 
-<%def name="js_summary(link_type='none')">
-  // Switch between the summary and the hosts. Must come after
-  // js_init_host_overview().
+<%def name="js_views(link_type='none')">
+  // Switch between the tabs. Must come after js_init_host_overview().
   function cmdbShowView(view) {
     document.body.className = 'view-' + view;
     $('#views button').each(function () {
       $(this).attr('aria-pressed', String($(this).attr('data-view') === view));
     });
-    if (view === 'summary') {
-      $('header h1').text('Summary');
-      $('#top').hide();
-    } else {
-      $('header h1').text('Host overview');
+    $('header h1').text({summary: 'Summary', hosts: 'Host overview', alerts: 'Alerts'}[view]);
+    if (view === 'hosts') {
       // Column widths can't be determined while the table is hidden
       table.columns.adjust();
+    } else {
+      $('#top').hide();
     }
   }
-  cmdbShowView(document.body.className === 'view-hosts' ? 'hosts' : 'summary');
+  cmdbShowView(document.body.className.replace('view-', ''));
 
   $('#views button').on('click', function () {
     cmdbShowView($(this).attr('data-view'));
     window.scrollTo(0, 0);
   });
 
+  % if link_type == 'anchor':
+  // The browser scrolls to the host after this
+  $('#summary a.host, #alerts a.host').on('click', function () {
+    cmdbShowView('hosts');
+    cmdbOpenHost(this.hash);
+  });
+  // Back and forward buttons, or an edited address
+  $(window).on('hashchange', function () {
+    if (document.body.className !== 'view-hosts' && cmdbFindHost(location.hash).length) {
+      cmdbShowView('hosts');
+      cmdbOpenHost(location.hash).get(0).scrollIntoView();
+    }
+  });
+  % endif
+</%def>
+
+<%def name="js_summary()">
+  // Must come after js_views().
   // Bars and alerts show exactly the hosts that they count. Those are
   // identified by their row in the overview table.
   var summaryHosts = null;
@@ -724,21 +813,6 @@ ${name}\
     summaryFilter.hide();
     table.draw();
   });
-
-  % if link_type == 'anchor':
-  // The browser scrolls to the host after this
-  $('#summary a.host').on('click', function () {
-    cmdbShowView('hosts');
-    cmdbOpenHost(this.hash);
-  });
-  // Back and forward buttons, or an edited address
-  $(window).on('hashchange', function () {
-    if (document.body.className === 'view-summary' && cmdbFindHost(location.hash).length) {
-      cmdbShowView('hosts');
-      cmdbOpenHost(location.hash).get(0).scrollIntoView();
-    }
-  });
-  % endif
 </%def>
 
 <%def name="js_host_links()">

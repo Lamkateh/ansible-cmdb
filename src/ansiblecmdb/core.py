@@ -51,6 +51,7 @@ class Ansible(object):
         self.keep_vault_vars = keep_vault_vars
         self.debug = debug
         self.hosts = {}
+        self.fact_errors = {}  # Errors for unreadable fact files, by hostname
         self.log = logging.getLogger(__name__)
 
         self.load_facts()
@@ -302,6 +303,7 @@ class Ansible(object):
             except ValueError as e:
                 # Ignore non-JSON files (and bonus errors)
                 self.log.warning("Error parsing: %s: %s" % (fname, e))
+                self.fact_errors[hostname] = str(e)
 
     def _parse_dyn_inventory(self, script):
         """

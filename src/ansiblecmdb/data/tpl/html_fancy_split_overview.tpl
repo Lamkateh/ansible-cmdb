@@ -24,16 +24,19 @@ if host_details is False:
 
 <% html_header("Ansible Overview", static_url="static") %>
 <% html_header_bar("Host overview") %>
-% if summary_mode():
-  <% html_summary(hosts, skip_empty=skip_empty, link_type=link_type) %>
+% if views_mode():
+  <% html_views(hosts, skip_empty=skip_empty, link_type=link_type) %>
 % endif
 <% html_col_toggles(cols) %>
 <% html_host_overview(cols, hosts, skip_empty=skip_empty, link_type=link_type) %>
 <script>
 $(document).ready( function () {
   <% js_init_host_overview(cols) %>
+  % if views_mode():
+  <% js_views(link_type=link_type) %>
+  % endif
   % if summary_mode():
-  <% js_summary(link_type=link_type) %>
+  <% js_summary() %>
   % endif
   <% js_ev_collapse() %>
 });
