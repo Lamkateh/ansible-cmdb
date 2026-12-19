@@ -47,6 +47,9 @@ You can now open `overview.html` in your browser to view the results.
       --mask-names=MASK_NAMES
                             Comma-separated parts of additional names to mask.
                             Implies '--mask'
+      --alert-rules=ALERT_RULES
+                            Path to a file with the local facts that hosts must
+                            have. Implies '-p alerts=1'
 
 
 ## Inventory scanning
@@ -221,8 +224,8 @@ It takes optional parameters:
   `tmpfs`. The host details still list them. (default=`0`)
 * `summary=0|1`: Add a [summary](#summary) with statistics about all hosts.
   (default=`0`)
-* `alerts=0|1`: Add a tab with [alerts](#alerts): the hosts whose facts could not
-  be gathered. (default=`0`)
+* `alerts=0|1`: Add a tab with [alerts](#alerts): hosts with problems with their
+  facts. (default=`0`)
 
 See [Large inventories](#large-inventories) for when to use `compact`, `lazy`
 and `compress`.
@@ -306,6 +309,8 @@ and one of these problems:
   hosts are left out.
 * **No facts**: There are no facts for the host, for example because it's in the
   inventory but facts were never gathered.
+* **Missing local facts**: The host lacks [local facts that you
+  require](#required-local-facts).
 
 Ansible doesn't store errors in a fact cache, so with `--fact-cache` a host that
 can't be reached keeps its earlier facts and is not listed. The
@@ -314,6 +319,56 @@ can't be reached keeps its earlier facts and is not listed. The
 This tab also lists the hosts that `skip_empty` leaves out of the rest of the
 page. It works with `html_fancy` and `html_fancy_split`, and can be combined with
 `summary`, which remains the first tab.
+
+### Required local facts
+
+The alerts can also include hosts that lack certain [local
+facts](https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_vars_facts.html#facts-d-or-local-facts).
+Describe in a YAML file which ones you require, and from which hosts:
+
+    local_facts:
+      # Every host needs /etc/ansible/facts.d/backup.fact, whatever is in it
+      - backup
+
+      # A fact within it, only for production databases
+      - fact: backup.status.last_run
+        groups: database
+        exclude_hosts: ["*.dev.example.com", "*.test.example.com"]
+        allow_empty: false
+        message: Backups are not configured, see the wiki
+
+      # Use a list if a name contains a dot
+      - fact: [my.app, version]
+        groups: [web, "app*"]
+        exclude_groups: windows
+
+Then pass that file to ansible-cmdb. This turns on the `alerts` parameter:
+
+    ansible-cmdb --alert-rules alerts.yml -i hosts out/ > overview.html
+
+Each rule is the path of a fact below `ansible_local`, or a dictionary:
+
+| Key              | Meaning                                                          |
+|------------------|------------------------------------------------------------------|
+| `fact`           | The path of the fact, separated by dots or as a list. Mandatory. |
+| `groups`         | Only check hosts in at least one of these groups.                |
+| `exclude_groups` | Don't check hosts in any of these groups.                        |
+| `hosts`          | Only check hosts with one of these names.                        |
+| `exclude_hosts`  | Don't check hosts with one of these names.                       |
+| `allow_empty`    | With `false`, a fact that is empty or null counts as missing. `0` and `false` are not empty. (default=`true`) |
+| `message`        | The text to show instead of "is missing" or "is empty".          |
+
+Groups and hosts can be one name or a list, and may contain the wildcards `*`,
+`?` and `[...]`. Names are case-sensitive. If a rule has both `groups` and
+`hosts`, a host must match both. Groups come from the inventory, so pass it with
+`-i`.
+
+If a `.fact` file can't be used, for example because the script fails, Ansible
+reports an error instead of the facts. That error is shown in the alert.
+
+Each host is listed once, with everything it lacks. Hosts with another problem,
+such as being unreachable, are only listed with that problem. Mistakes in the
+file stop ansible-cmdb, and it warns about rules that don't apply to any host.
 
 ## Large inventories
 

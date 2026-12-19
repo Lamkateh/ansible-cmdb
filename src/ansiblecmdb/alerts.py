@@ -1,6 +1,6 @@
 """
-Hosts whose facts couldn't be gathered properly, for the alerts tab of
-html_fancy.
+Hosts whose facts couldn't be gathered properly or are incomplete, for the
+alerts tab of html_fancy.
 """
 
 # Longer messages, such as Python tracebacks, are cut off
@@ -27,11 +27,12 @@ def _message(host):
     return message if len(message) <= MAX_MESSAGE else message[:MAX_MESSAGE] + '…'
 
 
-def find_alerts(hosts, fact_errors=None, skip_empty=False):
+def find_alerts(hosts, fact_errors=None, rule_problems=None, skip_empty=False):
     """
     Return the hosts with problems, sorted by name. `fact_errors` contains the
     errors for files that couldn't be read, by host name. Those hosts aren't
-    always in `hosts`.
+    always in `hosts`. `rule_problems` is what alert_rules.check_hosts() found.
+    It's only reported for hosts whose facts were gathered without problems.
 
     `listed` tells whether the rest of the page has the host, which leaves out
     hosts without facts if `skip_empty` is True.
@@ -40,6 +41,7 @@ def find_alerts(hosts, fact_errors=None, skip_empty=False):
     [{'host': 'b', 'problem': 'Unreachable', 'msg': 'Timeout', 'listed': True}]
     """
     fact_errors = fact_errors or {}
+    rule_problems = rule_problems or {}
     alerts = []
     for name in sorted(set(hosts) | set(fact_errors)):
         host = hosts.get(name, {})
@@ -54,6 +56,8 @@ def find_alerts(hosts, fact_errors=None, skip_empty=False):
         elif not host.get('ansible_facts'):
             problem = 'No facts'
             message = message or 'There are no facts for this host.'
+        elif name in rule_problems:
+            problem, message = 'Missing local facts', '\n'.join(rule_problems[name])
         else:
             continue
         alerts.append({

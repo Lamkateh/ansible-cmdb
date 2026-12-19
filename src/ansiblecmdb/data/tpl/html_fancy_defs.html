@@ -162,7 +162,7 @@ ${html_tree(d, sort=sort)}\
 <%def name="html_views(hosts, skip_empty=False, link_type='none')">
   <%
   default_view = 'summary' if summary_mode() else 'hosts'
-  alerts = find_alerts(hosts, context.get('fact_errors', None), skip_empty=skip_empty) if alerts_mode() else []
+  alerts = find_alerts(hosts, context.get('fact_errors', None), context.get('rule_problems', None), skip_empty=skip_empty) if alerts_mode() else []
   views = [('summary', 'Summary')] if summary_mode() else []
   views.append(('hosts', 'Hosts'))
   if alerts_mode():
@@ -202,7 +202,8 @@ ${html_tree(d, sort=sort)}\
 </%def>
 
 ##
-## Alerts tab (`alerts=1`): the hosts whose facts couldn't be gathered.
+## Alerts tab (`alerts=1`): the hosts whose facts couldn't be gathered,
+## or that lack local facts that `--alert-rules` asks for.
 ##
 
 <%def name="html_alerts(alerts, link_type='none')">
@@ -219,7 +220,7 @@ ${html_tree(d, sort=sort)}\
   <div id="alerts">
     <h2>Alerts</h2>
     % if alerts:
-    <p>The facts of ${'this host' if len(alerts) == 1 else 'these {:,} hosts'.format(len(alerts))} could not be gathered or read.</p>
+    <p>${'1 host has' if len(alerts) == 1 else '{:,} hosts have'.format(len(alerts))} problems with facts.</p>
     <table>
       <tr><th>Host</th><th>Problem</th><th>Message</th></tr>
       % for alert in alerts:
@@ -227,7 +228,7 @@ ${html_tree(d, sort=sort)}\
       % endfor
     </table>
     % else:
-    <p>No problems: the facts of all hosts were gathered.</p>
+    <p>No problems with the facts of any host.</p>
     % endif
   </div>
 </%def>

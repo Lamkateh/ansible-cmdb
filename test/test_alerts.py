@@ -1,6 +1,6 @@
 """
 The alerts option of html_fancy adds a tab with the hosts whose facts couldn't
-be gathered.
+be gathered, or that lack the local facts required by --alert-rules.
 """
 import doctest
 import json
@@ -11,7 +11,9 @@ import sys
 import tempfile
 import unittest
 
+import ansiblecmdb.alert_rules
 import ansiblecmdb.alerts
+from ansiblecmdb.alert_rules import InvalidRules, check_hosts, parse_rules
 from ansiblecmdb.alerts import MAX_MESSAGE, find_alerts
 
 GOOD = {'ansible_facts': {'ansible_distribution': 'Debian'}}
@@ -52,6 +54,60 @@ class FindAlertsTestCase(unittest.TestCase):
     def testSkipEmpty(self):
         alerts = find_alerts({'a': {}, 'b': dict(GOOD, failed=True)}, skip_empty=True)
         self.assertEqual([a['listed'] for a in alerts], [False, True])
+
+
+class AlertRulesTestCase(unittest.TestCase):
+    def check(self, rules, local, name='web1', groups=('web', 'prod')):
+        hosts = {name: {'groups': set(groups), 'ansible_facts': {'x': 1, 'ansible_local': local}}}
+        return check_hosts(hosts, parse_rules(json.dumps({'local_facts': rules})))[0].get(name, [])
+
+    def testDocs(self):
+        self.assertEqual(doctest.testmod(ansiblecmdb.alert_rules).failed, 0)
+
+    def testPaths(self):
+        local = {'app': {'general': {'port': 0}, 'none': None}, 'my.app': {'v': 1}, 'text': 'x'}
+        for fact in ('app', 'app.general.port', 'app.none', ['my.app', 'v'], 'text'):
+            self.assertEqual(self.check([fact if isinstance(fact, str) else {'fact': fact}], local), [])
+        for fact in ('other', 'app.general.host', 'app.none.x', 'my.app', 'text.x'):
+            self.assertEqual(self.check([fact], local), [fact + ': is missing'])
+        for local in (None, [], 'x'):
+            self.assertEqual(self.check(['app'], local), ['app: is missing'])
+
+    def testEmpty(self):
+        for value in (None, '', [], {}):
+            self.assertEqual(self.check(['a'], {'a': value}), [])
+            self.assertEqual(self.check([{'fact': 'a', 'allow_empty': False}], {'a': value}), ['a: is empty'])
+        for value in (0, False, 'x'):
+            self.assertEqual(self.check([{'fact': 'a', 'allow_empty': False}], {'a': value}), [])
+
+    def testHosts(self):
+        for applies, rule in (
+            (True, {'groups': 'web'}), (True, {'groups': ['db', 'pr*']}), (True, {'groups': 'all'}),
+            (False, {'groups': 'db'}), (False, {'exclude_groups': 'prod'}), (False, {'groups': 'WEB'}),
+            (True, {'hosts': 'web?'}), (False, {'hosts': ['db*']}), (False, {'exclude_hosts': 'web*'}),
+            (False, {'groups': 'web', 'hosts': 'db*'}), (False, {'groups': 'web', 'exclude_groups': 'prod'}),
+        ):
+            self.assertEqual(bool(self.check([dict(rule, fact='a')], {})), applies, rule)
+
+    def testMessages(self):
+        self.assertEqual(self.check(['a', {'fact': 'b.c', 'message': 'See the wiki'}], {}),
+                         ['a: is missing', 'b.c: See the wiki'])
+        error = 'Failure executing fact script (/etc/ansible/facts.d/a.fact), rc: 1, err: oops'
+        self.assertEqual(self.check(['a', 'a.b'], {'a': error}), ['a: ' + error, 'a.b: ' + error])
+
+    def testHostsWithoutFacts(self):
+        self.assertEqual(check_hosts({'dead': {'unreachable': True}}, parse_rules('local_facts: [a]')), ({}, []))
+        alerts = find_alerts({'a': dict(GOOD, failed=True)}, rule_problems={'a': ['x: is missing']})
+        self.assertEqual([a['problem'] for a in alerts], ['Gathering failed'])
+
+    def testInvalid(self):
+        for rules in ('', '[a]', 'local_fact: [a]', 'local_facts: a', 'local_facts: [1]', 'local_facts: [a..b]',
+                      'local_facts: [{group: x, fact: a}]', 'local_facts: [{groups: x}]',
+                      'local_facts: [{fact: a, groups: []}]', 'local_facts: [{fact: a, hosts: [1]}]',
+                      'local_facts: [{fact: a, allow_empty: "no"}]', 'local_facts: [{fact: a, message: 1}]',
+                      'local_facts: [', '{a: 1, local_facts: [a]}'):
+            with self.assertRaises(InvalidRules, msg=rules):
+                parse_rules(rules)
 
 
 class AlertsPageTestCase(unittest.TestCase):
@@ -112,6 +168,30 @@ class AlertsPageTestCase(unittest.TestCase):
             html = f.read()
         self.assertIn('<span class="badge">2</span>', html)
         self.assertIn('<a href="dead.html">', html.split('<div id="alerts">')[1])
+
+    def testRules(self):
+        rules = os.path.join(self.cwd, 'alerts.yml')
+        self.write('web', json.dumps({'ansible_facts': {'ansible_local': {'secret': {'a': 1}, 'b': 'error loading fact <b>'}}}))
+        with open(rules, 'w') as f:
+            f.write('local_facts: [secret.a, secret.c, {fact: b, hosts: web}]')
+        # Masking must not hide that a fact is missing
+        for args in ((), ('--mask',), ('-t', 'html_fancy_split')):
+            html = self.render(None, '--alert-rules', rules, *args)
+            if args[:1] == ('-t',):
+                with open(os.path.join(self.cwd, 'cmdb', 'index.html'), encoding='utf-8') as f:
+                    html = f.read()
+            self.assertIn('<span class="badge">2</span>', html)
+            alerts = html.split('<div id="alerts">')[1].split('</div>')[0]
+            self.assertEqual(re.findall('class="msg">([^<]*)', alerts), [
+                'secret.a: is missing\nsecret.c: is missing', 'secret.c: is missing\nb: error loading fact &lt;b&gt;'])
+        self.assertNotIn('id="alerts"', self.render('alerts=0', '--alert-rules', rules))
+
+    def testInvalidRules(self):
+        for path in (os.path.join(self.out, 'good'), os.path.join(self.cwd, 'missing')):
+            result = subprocess.run([sys.executable, '-m', 'ansiblecmdb.cli', '--alert-rules', path, self.out],
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            self.assertEqual((result.returncode, result.stdout), (1, b''))
+            self.assertIn(b'Invalid alert rules file', result.stderr)
 
 
 if __name__ == '__main__':

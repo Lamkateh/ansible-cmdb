@@ -21,6 +21,7 @@ from importlib.metadata import version
 from mako import exceptions
 
 import ansiblecmdb
+import ansiblecmdb.alert_rules as alert_rules
 import ansiblecmdb.mask as mask
 import ansiblecmdb.render as render
 import ansiblecmdb.util as util
@@ -117,6 +118,18 @@ def get_cust_cols(path):
     return cust_cols
 
 
+def get_alert_rules(path):
+    """
+    Load the rules for the alerts tab.
+    """
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            return alert_rules.parse_rules(f.read())
+    except (OSError, ValueError) as err:
+        sys.stderr.write("Invalid alert rules file: {}\n{}\n".format(path, err))
+        sys.exit(1)
+
+
 def parse_user_params(user_params):
     """
     Parse the user params (-p/--params) and return them as a dict.
@@ -167,6 +180,8 @@ def main():
                       help="Mask the values of variables and facts that look like secrets (passwords, tokens, keys)")
     parser.add_option("--mask-names", dest="mask_names", action="store", default=None,
                       help="Comma-separated parts of additional names to mask. Implies '--mask'")
+    parser.add_option("--alert-rules", dest="alert_rules", action="store", default=None,
+                      help="Path to a file with the local facts that hosts must have. Implies '-p alerts=1'")
 
     (options, args) = parser.parse_args()
 
@@ -186,6 +201,8 @@ def main():
     if options.cust_cols is not None:
         cust_cols = get_cust_cols(options.cust_cols)
 
+    rules = get_alert_rules(options.alert_rules) if options.alert_rules is not None else []
+
     # Handle template params
     params = {
         'lib_dir': data_dir,  # Backwards compatibility for custom templates < ansible-cmdb v1.7
@@ -196,6 +213,8 @@ def main():
         'exclude_columns': None,
         'cust_cols': cust_cols
     }
+    if options.alert_rules is not None:
+        params['alerts'] = '1'
     params.update(parse_user_params(options.params))
     if options.columns is not None:
         params['columns'] = options.columns.split(',')
@@ -234,12 +253,20 @@ def main():
 
     try:
         hosts = ansible.get_hosts()
+        # Before masking, which can replace a fact together with the ones in it
+        rule_problems, unused_rules = alert_rules.check_hosts(hosts, rules)
+        if not options.limit:
+            for number in unused_rules:
+                log.warning("Alert rule {} doesn't apply to any host".format(number))
         if options.mask or options.mask_names:
             extra_names = [name.strip() for name in (options.mask_names or '').split(',')]
-            hosts = mask.mask_hosts(hosts, [name for name in extra_names if name])
+            extra_names = [name for name in extra_names if name]
+            hosts = mask.mask_hosts(hosts, extra_names)
+            rule_problems = mask.mask_hosts(rule_problems, extra_names)
         # Hosts that only have an unreadable file can't be matched to a limit
         params['fact_errors'] = {name: error for name, error in ansible.fact_errors.items()
                                  if name in hosts or not options.limit}
+        params['rule_problems'] = rule_problems
         output = renderer.render(hosts, params)
         if output:
             sys.stdout.buffer.write(output.lstrip())
