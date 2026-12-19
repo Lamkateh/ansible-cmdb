@@ -237,6 +237,9 @@ def main():
         if options.mask or options.mask_names:
             extra_names = [name.strip() for name in (options.mask_names or '').split(',')]
             hosts = mask.mask_hosts(hosts, [name for name in extra_names if name])
+        # Hosts that only have an unreadable file can't be matched to a limit
+        params['fact_errors'] = {name: error for name, error in ansible.fact_errors.items()
+                                 if name in hosts or not options.limit}
         output = renderer.render(hosts, params)
         if output:
             sys.stdout.buffer.write(output.lstrip())

@@ -221,6 +221,8 @@ It takes optional parameters:
   `tmpfs`. The host details still list them. (default=`0`)
 * `summary=0|1`: Add a [summary](#summary) with statistics about all hosts.
   (default=`0`)
+* `alerts=0|1`: Add a tab with [alerts](#alerts): the hosts whose facts could not
+  be gathered. (default=`0`)
 
 See [Large inventories](#large-inventories) for when to use `compact`, `lazy`
 and `compress`.
@@ -283,6 +285,35 @@ facts is determined when the page is generated.
 
 This works with `html_fancy` and `html_fancy_split`, and can be combined with
 the parameters for large inventories.
+
+## Alerts
+
+With the `alerts` parameter, the page has an "Alerts" tab with the hosts whose
+facts could not be gathered or read:
+
+    ansible-cmdb -p alerts=1 -i hosts out/ > overview.html
+
+A red badge on the tab shows the number of hosts. It's absent if there are no
+problems. Each host is listed with the message from Ansible, if there is one,
+and one of these problems:
+
+* **Unreachable**: Ansible couldn't connect to the host.
+* **Gathering failed**: Ansible could connect, but reported an error. The host may
+  still have some facts.
+* **Unreadable facts**: The file in the facts directory is not valid, for example
+  because it's empty or incomplete. If the host isn't in the inventory either,
+  this tab is the only place in the page that mentions it. With `--limit`, such
+  hosts are left out.
+* **No facts**: There are no facts for the host, for example because it's in the
+  inventory but facts were never gathered.
+
+Ansible doesn't store errors in a fact cache, so with `--fact-cache` a host that
+can't be reached keeps its earlier facts and is not listed. The
+[summary](#summary) shows which facts are old.
+
+This tab also lists the hosts that `skip_empty` leaves out of the rest of the
+page. It works with `html_fancy` and `html_fancy_split`, and can be combined with
+`summary`, which remains the first tab.
 
 ## Large inventories
 
