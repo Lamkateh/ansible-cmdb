@@ -38,12 +38,15 @@ if host_details is False:
 $(document).ready( function () {
   <% js_init_host_overview(cols) %>
   % if summary_mode():
-  <% js_summary() %>
+  <% js_summary(link_type=link_type) %>
   % endif
   % if lazy_mode():
   <% js_lazy_details() %>
   % else:
   <% js_ev_collapse() %>
+  % endif
+  % if host_details is True:
+  <% js_host_links() %>
   % endif
 
   // Show host name in header bar when scrolling

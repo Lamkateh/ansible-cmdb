@@ -77,6 +77,17 @@ class LargeInventoryTestCase(unittest.TestCase):
         self.assertEqual(without_timestamp(render('compact=0,lazy=0,compress=0')),
                          without_timestamp(self.default))
 
+    def testHostLinks(self):
+        # Must come after the overview is set up, since that scrolls the page
+        for params in (None, 'lazy=1', 'summary=1'):
+            html = render(params)
+            self.assertLess(html.index("$('#host_overview_tbl').DataTable("),
+                            html.index('cmdbOpenHost(location.hash)'))
+            # Only pages that render hosts later have to keep them in place
+            self.assertEqual('lazyTarget' in html, params == 'lazy=1')
+        for params in ('host_details=0', 'host_details=0,summary=1'):
+            self.assertNotIn('cmdbOpenHost(location.hash)', render(params))
+
     def testStableOrder(self):
         """The same input always gives the same page, with the hosts sorted."""
         self.assertEqual(without_timestamp(render(hash_seed='1')), without_timestamp(self.default))
