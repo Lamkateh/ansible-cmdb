@@ -2,6 +2,7 @@
 The alerts option of html_fancy adds a tab with the hosts whose facts couldn't
 be gathered, or that lack the local facts required by the configuration.
 """
+import datetime
 import doctest
 import json
 import os
@@ -13,9 +14,10 @@ import unittest
 
 import ansiblecmdb.alert_rules
 import ansiblecmdb.alerts
-from ansiblecmdb.alert_rules import InvalidRules, check_hosts, parse_rules
+from ansiblecmdb.alert_rules import InvalidRules, age_days, check_hosts, parse_rules
 from ansiblecmdb.alerts import MAX_MESSAGE, find_alerts
 
+NOW = datetime.datetime(2026, 1, 31, 12, tzinfo=datetime.timezone.utc)
 GOOD = {'ansible_facts': {'ansible_distribution': 'Debian'}}
 
 
@@ -51,6 +53,29 @@ class FindAlertsTestCase(unittest.TestCase):
                          'x\ny')
         self.assertEqual(len(message(msg='x' * 5000)), MAX_MESSAGE + 1)
 
+    def testFactProblems(self):
+        facts = {
+            'ansible_date_time': {'iso8601': '2026-01-01T00:00:00Z'},
+            'ansible_mounts': [{'mount': '/', 'fstype': 'ext4', 'size_total': 100 * 1024 ** 3, 'size_available': 8 * 1024 ** 3},
+                               {'mount': '/x', 'fstype': 'ext4', 'size_total': 100, 'size_available': 50}],
+        }
+        hosts = {'a': {'groups': {'all', 'web', 'db'}, 'ansible_facts': facts}, 'dead': {'unreachable': True}}
+        rules = {'a': [['Backups', 'x'], ['Missing facts', 'y'], ['Backups', 'z']]}
+
+        def problems(**kwargs):
+            return [(a['host'], a['problem'], a['msg']) for a in find_alerts(hosts, now=NOW, **kwargs)]
+        dead = ('dead', 'Unreachable', '')
+        self.assertEqual(problems(), [dead])
+        self.assertEqual(problems(old_days=31, full_percent=93), [dead])
+        self.assertEqual(problems(old_days=30, full_percent=92, rule_problems=rules), [
+            ('a', 'Old facts', 'Gathered 30 days ago, on 2026-01-01'),
+            ('a', 'Full file system', '/: 92% of 100 GiB used'),
+            ('a', 'Backups', 'x\nz'),
+            ('a', 'Missing facts', 'y'),
+            dead,
+        ])
+        self.assertEqual(find_alerts(hosts, old_days=1, now=NOW)[0]['groups'], ['db', 'web'])
+
     def testSkipEmpty(self):
         alerts = find_alerts({'a': {}, 'b': dict(GOOD, failed=True)}, skip_empty=True)
         self.assertEqual([a['listed'] for a in alerts], [False, True])
@@ -59,7 +84,7 @@ class FindAlertsTestCase(unittest.TestCase):
 class AlertRulesTestCase(unittest.TestCase):
     def check(self, rules, local, name='web1', groups=('web', 'prod')):
         hosts = {name: {'groups': set(groups), 'ansible_facts': {'x': 1, 'ansible_local': local}}}
-        return check_hosts(hosts, parse_rules(rules))[0].get(name, [])
+        return [message for _, message in check_hosts(hosts, parse_rules(rules))[0].get(name, [])]
 
     def testDocs(self):
         self.assertEqual(doctest.testmod(ansiblecmdb.alert_rules).failed, 0)
@@ -95,15 +120,90 @@ class AlertRulesTestCase(unittest.TestCase):
         error = 'Failure executing fact script (/etc/ansible/facts.d/a.fact), rc: 1, err: oops'
         self.assertEqual(self.check(['a', 'a.b'], {'a': error}), ['a: ' + error, 'a.b: ' + error])
 
+    def testConditions(self):
+        for value, ok, wrong in (
+            ('ok', {'equals': 'ok'}, {'equals': ['OK', 'fine']}),
+            ('true', {'equals': True}, {'not_equals': True}),
+            (True, {'equals': 'true'}, {'equals': 1}),
+            ('7.0', {'equals': 7}, {'not_equals': [1, 7]}),
+            (0, {'equals': 0}, {'min': 1}),
+            ('8', {'min': 8, 'max': 8}, {'min': 4, 'max': 7.5}),
+            ('many', {'not_equals': 'few'}, {'max': 5}),
+            ('5.15.0-91-generic', {'min_version': '5.15'}, {'min_version': '5.15.0.92'}),
+            ('22.04', {'max_version': 22}, {'max_version': '22.03'}),
+            ('9', {'min_version': '9.0'}, {'min_version': 10}),
+            (9.1, {'min_version': '9.1'}, {'min_version': '9.2'}),
+            ('rolling', {'matches': '^roll'}, {'min_version': '1'}),
+            ('abc', {'matches': 'b'}, {'not_matches': 'b'}),
+            (True, {'matches': '^true$'}, {'matches': 'True'}),
+            ('abc', {'contains': 'bc'}, {'contains': ['bc', 'd']}),
+            (['1.1.1.1', 8], {'contains': ['1.1.1.1', 8]}, {'contains': '1.1'}),
+            ({'sshd': 1}, {'contains': 'sshd'}, {'equals': 'sshd'}),
+            ('2026-01-24T12:00:00Z', {'max_age_days': 7}, {'max_age_days': 6.9}),
+            ('2026-01-24', {'max_age_days': 7}, {'max_age_days': 6}),
+            ('never', {'equals': 'never'}, {'max_age_days': 9999}),
+        ):
+            hosts = {'a': {'ansible_facts': {'ansible_x': value}}}
+            for condition, expected in ((ok, 0), (wrong, 1)):
+                problems, _ = check_hosts(hosts, parse_rules([dict(condition, fact='ansible_x')], 'facts'), now=NOW)
+                self.assertEqual(len(problems), expected, (value, condition))
+                if expected:
+                    self.assertEqual(problems['a'][0][0], 'Unexpected value')
+
+    def testDates(self):
+        for text in ('2026-01-30T12:00:00+00:00', '2026-01-30T13:00:00.123456789+0100', '2026-01-30 12:00:00',
+                     '1769774400', 1769774400000):
+            self.assertAlmostEqual(age_days(text, NOW), 1, places=3, msg=text)
+        for value in (None, '', 'x', [], {}, True, 1e300, '2026-13-01', '99999999', float('nan')):
+            self.assertIsNone(age_days(value, NOW), value)
+
+    def testEmptyWithCondition(self):
+        rule = {'fact': 'a', 'equals': 'x'}
+        self.assertEqual(self.check([rule], {'a': ''}), ['a: is empty'])
+        self.assertEqual(self.check([dict(rule, allow_empty=True)], {'a': ''}), [])
+
+    def testOptionalAndWhen(self):
+        rule = {'fact': 'a', 'min': 5}
+        self.assertEqual(self.check([dict(rule, optional=True)], {}), [])
+        self.assertEqual(self.check([dict(rule, optional=True)], {'a': 1}), ['a: is 1 (expected at least 5)'])
+        for when, applies in (({'x': 1}, True), ({'x': [2, 1]}, True), ({'x': 2}, False), ({'y': 1}, False),
+                              ({'x': 1, 'local.a': 2}, False), ({'ansible_local.a': 1}, True)):
+            self.assertEqual(bool(self.check([dict(rule, when=when)], {'a': 1})), applies, when)
+
+    def testAnyFact(self):
+        facts = {'ansible_distribution': 'Debian', 'ansible_dns': {'nameservers': ['1.1.1.1']},
+                 'ansible_local': {'a': 'error loading facts'}}
+        rules = parse_rules(['distribution', 'ansible_dns.nameservers.0', 'dns.nameservers.1', 'ansible_local.a'], 'facts')
+        problems, _ = check_hosts({'a': {'ansible_facts': facts}}, rules)
+        self.assertEqual(problems, {'a': [['Missing facts', 'dns.nameservers.1: is missing'],
+                                          ['Missing facts', 'ansible_local.a: error loading facts']]})
+
+    def testCustomTexts(self):
+        rules = parse_rules([{'fact': 'a', 'max': 1, 'problem': 'Backups', 'message': 'was {value}'}])
+        hosts = {'a': {'ansible_facts': {'ansible_local': {'a': 'x' * 300}}}}
+        self.assertEqual(check_hosts(hosts, rules)[0], {'a': [['Backups', 'a: was ' + 'x' * 200 + '…']]})
+
+    def testMaskedValues(self):
+        rules = parse_rules([{'fact': 'a', 'equals': 'x'}, {'fact': 'a', 'equals': 'x', 'message': '{value}!'}])
+        hosts = {'a': {'ansible_facts': {'ansible_local': {'a': 'hunter2'}}}}
+        shown = {'a': {'ansible_facts': {'ansible_local': {'a': '********'}}}}
+        self.assertEqual([m for _, m in check_hosts(hosts, rules, shown)[0]['a']],
+                         ['a: has an unexpected value', 'a: ********!'])
+
     def testHostsWithoutFacts(self):
         self.assertEqual(check_hosts({'dead': {'unreachable': True}}, parse_rules(['a'])), ({}, []))
-        alerts = find_alerts({'a': dict(GOOD, failed=True)}, rule_problems={'a': ['x: is missing']})
+        alerts = find_alerts({'a': dict(GOOD, failed=True)}, rule_problems={'a': [['Missing local facts', 'x: is missing']]})
         self.assertEqual([a['problem'] for a in alerts], ['Gathering failed'])
 
     def testInvalid(self):
         for rules in (None, 'a', {'fact': 'a'}, [1], ['a..b'], [{'group': 'x', 'fact': 'a'}], [{'groups': 'x'}],
                       [{'fact': 'a', 'groups': []}], [{'fact': 'a', 'hosts': [1]}],
-                      [{'fact': 'a', 'allow_empty': 'no'}], [{'fact': 'a', 'message': 1}]):
+                      [{'fact': 'a', 'allow_empty': 'no'}], [{'fact': 'a', 'message': 1}],
+                      [{'fact': 'a', 'min': '5'}], [{'fact': 'a', 'max': True}], [{'fact': 'a', 'min_version': 9.10}],
+                      [{'fact': 'a', 'max_version': 'x'}], [{'fact': 'a', 'matches': '('}], [{'fact': 'a', 'matches': 1}],
+                      [{'fact': 'a', 'equals': None}], [{'fact': 'a', 'equals': []}], [{'fact': 'a', 'contains': {}}],
+                      [{'fact': 'a', 'max_age_days': -1}], [{'fact': 'a', 'when': 'b'}], [{'fact': 'a', 'when': {'b': None}}],
+                      [{'fact': 'a', 'optional': 1}], [{'fact': 'a', 'problem': ''}]):
             with self.assertRaises(InvalidRules, msg=rules):
                 parse_rules(rules)
 
@@ -149,8 +249,9 @@ class AlertsPageTestCase(unittest.TestCase):
             html = self.render(params)
             self.assertIn('>Alerts <span class="badge">2</span></button>', html)
             self.assertEqual('id="summary"' in html, 'summary' in params)
-            alerts = html.split('<div id="alerts">')[1].split('</div>')[0]
+            alerts = html.split('<div id="alerts">')[1].split('</table>')[0]
             self.assertEqual(re.findall('class="problem">([^<]*)', alerts), ['Unreachable', 'Unreadable facts'])
+            self.assertIn('Unreachable <span class="count">1</span></button>', alerts)
             self.assertEqual('href="#dead"' in alerts, 'skip_empty' not in params)
             self.assertNotIn('href="#truncated"', alerts)
             self.assertNotIn('<script>alert(1)', html)
@@ -179,10 +280,35 @@ class AlertsPageTestCase(unittest.TestCase):
                 with open(os.path.join(self.cwd, 'cmdb', 'index.html'), encoding='utf-8') as f:
                     html = f.read()
             self.assertIn('<span class="badge">2</span>', html)
-            alerts = html.split('<div id="alerts">')[1].split('</div>')[0]
+            alerts = html.split('<div id="alerts">')[1].split('</table>')[0]
             self.assertEqual(re.findall('class="msg">([^<]*)', alerts), [
                 'secret.a: is missing\nsecret.c: is missing', 'secret.c: is missing\nb: error loading fact &lt;b&gt;'])
         self.assertNotIn('id="alerts"', self.render('alerts=0', '--config', config))
+
+    def testSettings(self):
+        self.write('old', json.dumps({'ansible_facts': {
+            'ansible_date_time': {'iso8601': '2020-01-01T00:00:00Z'}, 'ansible_memtotal_mb': 512,
+            'ansible_local': {'db': {'password': 'hunter2', 'result': 'failed'}}}}))
+        config = os.path.join(self.cwd, 'cmdb.yml')
+        with open(config, 'w') as f:
+            f.write("""
+alerts:
+  old_days: 7
+  full_percent: 90
+  facts:
+    - {fact: ansible_memtotal_mb, min: 1024, optional: true}
+  local_facts:
+    - {fact: db.result, equals: ok, hosts: old}
+    - {fact: db.password, equals: x, hosts: old}
+""")
+        html = self.render(None, '--config', config, '--mask')
+        # A host with several problems counts once
+        self.assertIn('<span class="badge">1</span>', html)
+        alerts = html.split('<div id="alerts">')[1].split('</table>')[0]
+        self.assertEqual(re.findall('class="problem">([^<]*)', alerts), ['Old facts', 'Unexpected value'])
+        self.assertIn('ansible_memtotal_mb: is 512 (expected at least 1024)\ndb.result: is failed (expected ok)\n'
+                      'db.password: has an unexpected value', alerts)
+        self.assertNotIn('hunter2', html)
 
 
 if __name__ == '__main__':

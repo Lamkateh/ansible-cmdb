@@ -40,13 +40,16 @@ class ParseTestCase(unittest.TestCase):
         config = parse('{lazy: true, host_details: 0, alerts: true, summary: {old_days: 30}, params: {a: x, b: 2, c: false}}')
         self.assertEqual(config.params, {'lazy': '1', 'host_details': '0', 'alerts': '1', 'summary': '1',
                                          'summary_old_days': '30', 'a': 'x', 'b': '2', 'c': '0'})
+        config = parse('alerts: {old_days: 3, full_percent: 80, facts: [a], local_facts: [b]}')
+        self.assertEqual(config.params, {'alerts': '1', 'alerts_old_days': '3', 'alerts_full_percent': '80'})
+        self.assertEqual([rule['path'] for rule in config.rules], [['a'], ['ansible_local', 'b']])
         self.assertEqual(parse('{alerts: false, summary: false}').params, {'alerts': '0', 'summary': '0'})
 
     def testInvalid(self):
         for contents in ('[', 'text', '[lazy]', 'lasy: true', 'lazy: maybe', 'lazy: "1"', 'lazy:', 'facts: []', 'facts: 1',
                          'columns: "name,os"', 'inventory: [1]', 'limit: []', 'mask: secret',
                          'summary: {days: 7}', 'summary: {old_days: 0}', 'summary: {old_days: true}', 'summary: 7',
-                         'alerts: {facts: [a]}', 'alerts: {local_facts: a}', 'alerts: [a]', 'alerts: {local_facts: [{fact: 1}]}',
+                         'alerts: {fact: [a]}', 'alerts: {facts: a}', 'alerts: {old_days: 0}', 'alerts: {full_percent: x}', 'alerts: {local_facts: a}', 'alerts: [a]', 'alerts: {local_facts: [{fact: 1}]}',
                          'params: [a]', 'params: {a: [1]}', 'params: {lazy: true}'):
             with self.assertRaises(InvalidConfig, msg=contents):
                 parse(contents)

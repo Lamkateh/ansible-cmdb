@@ -80,7 +80,7 @@ The file is only used if you pass `--config`. Everything in it is optional:
 | `cust_cols` | The path of a file with [custom columns](#custom-columns), or a list with the definitions themselves. |
 | `collapsed`, `host_details`, `skip_empty`, `compact`, `lazy`, `compress`, `skip_pseudo_mounts` | The parameters of [html_fancy](#available-templates): `true` or `false`. |
 | `summary` | `true`, `false` or a dictionary with [settings](#summary). |
-| `alerts` | `true`, `false` or a dictionary with the [local facts to require](#required-local-facts). |
+| `alerts` | `true`, `false` or a dictionary with [settings](#alerts) and [rules](#alert-rules). |
 | `params` | Parameters for [custom templates](#custom-templates), as a dictionary. |
 
 * Options on the command line take precedence over the file. Parameters are
@@ -266,8 +266,8 @@ It takes optional parameters:
   `tmpfs`. The host details still list them. (default=`0`)
 * `summary=0|1`: Add a [summary](#summary) with statistics about all hosts.
   (default=`0`)
-* `alerts=0|1`: Add a tab with [alerts](#alerts): hosts with problems with their
-  facts. (default=`0`)
+* `alerts=0|1`: Add a tab with [alerts](#alerts): hosts whose facts could not
+  be gathered. (default=`0`)
 
 See [Large inventories](#large-inventories) for when to use `compact`, `lazy`
 and `compress`.
@@ -346,9 +346,25 @@ facts could not be gathered or read:
 
     ansible-cmdb -p alerts=1 -i hosts out/ > overview.html
 
+With a [configuration file](#configuration-file), it can also report old facts,
+full file systems, and hosts that don't meet [requirements](#alert-rules) that
+you specify:
+
+    alerts:
+      old_days: 7          # Report facts older than this
+      full_percent: 90     # Report file systems that are at least this full
+      facts:               # Requirements for any fact
+        - fact: ansible_selinux.status
+          equals: enabled
+          groups: redhat
+      local_facts:         # Requirements for local facts
+        - backup
+
+Each of these settings is off if you don't specify it.
+
 A red badge on the tab shows the number of hosts. It's absent if there are no
-problems. Each host is listed with the message from Ansible, if there is one,
-and one of these problems:
+problems. The alerts can be filtered by type of problem and by group. These are
+the types:
 
 * **Unreachable**: Ansible couldn't connect to the host.
 * **Gathering failed**: Ansible could connect, but reported an error. The host may
@@ -359,64 +375,106 @@ and one of these problems:
   hosts are left out.
 * **No facts**: There are no facts for the host, for example because it's in the
   inventory but facts were never gathered.
-* **Missing local facts**: The host lacks [local facts that you
-  require](#required-local-facts).
+* **Old facts** (`old_days`): The facts were gathered too long ago, counting from
+  when the page is generated.
+* **Full file system** (`full_percent`): Pseudo and network file systems are left
+  out, and Windows doesn't report any, like in the [summary](#summary).
+* **Missing facts**, **Missing local facts** and **Unexpected value**: The host
+  doesn't meet one of your [rules](#alert-rules).
 
-Ansible doesn't store errors in a fact cache, so with `--fact-cache` a host that
-can't be reached keeps its earlier facts and is not listed. The
-[summary](#summary) shows which facts are old.
+A host is listed once for each type of problem. Hosts with one of the first four
+are only listed with that one.
+
+Use `old_days` if you use `--fact-cache`. Ansible doesn't store errors in a fact
+cache, so a host that can't be reached keeps its earlier facts. Their age is the
+only sign that something is wrong.
 
 This tab also lists the hosts that `skip_empty` leaves out of the rest of the
 page. It works with `html_fancy` and `html_fancy_split`, and can be combined with
 `summary`, which remains the first tab.
 
-### Required local facts
+### Alert rules
 
-The alerts can also include hosts that lack certain [local
-facts](https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_vars_facts.html#facts-d-or-local-facts).
-Describe in the [configuration file](#configuration-file) which ones you
-require, and from which hosts:
+The rules below `facts` and `local_facts` describe which facts hosts must have,
+and which values are allowed:
 
     alerts:
+      facts:
+        # Only Debian hosts need at least version 11
+        - fact: ansible_distribution_version
+          when: {ansible_distribution: Debian}
+          min_version: "11"
+          problem: Outdated OS
+
       local_facts:
         # Every host needs /etc/ansible/facts.d/backup.fact, whatever is in it
         - backup
 
-        # A fact within it, only for production databases
+        # Backups of production databases must be recent
         - fact: backup.status.last_run
           groups: database
           exclude_hosts: ["*.dev.example.com", "*.test.example.com"]
-          allow_empty: false
-          message: Backups are not configured, see the wiki
+          max_age_days: 7
+          problem: Backups
+          message: last backup was {value}, see the wiki
 
         # Use a list if a name contains a dot
-        - fact: [my.app, version]
-          groups: [web, "app*"]
-          exclude_groups: windows
+        - fact: [my.app, status]
+          equals: [ok, disabled]
 
-Each rule is the path of a fact below `ansible_local`, or a dictionary:
+The only difference between the two is where paths start: below all facts, or
+below `ansible_local` for [local
+facts](https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_vars_facts.html#facts-d-or-local-facts).
+Names are those in the files that Ansible writes, such as
+`ansible_distribution`, but you can leave out `ansible_`. Numbers select an item
+of a list, starting at 0: `ansible_dns.nameservers.0`.
+
+A rule is either just a path, or a dictionary. It always has a **`fact`**: the
+path, separated by dots or as a list. Everything else is optional.
+
+These keys select the hosts. A host must match all of them:
 
 | Key              | Meaning                                                          |
 |------------------|------------------------------------------------------------------|
-| `fact`           | The path of the fact, separated by dots or as a list. Mandatory. |
 | `groups`         | Only check hosts in at least one of these groups.                |
 | `exclude_groups` | Don't check hosts in any of these groups.                        |
 | `hosts`          | Only check hosts with one of these names.                        |
 | `exclude_hosts`  | Don't check hosts with one of these names.                       |
-| `allow_empty`    | With `false`, a fact that is empty or null counts as missing. `0` and `false` are not empty. (default=`true`) |
-| `message`        | The text to show instead of "is missing" or "is empty".          |
+| `when`           | Only check hosts where other facts have these values. A dictionary of paths, starting below all facts, and a value or a list of allowed values. |
 
 Groups and hosts can be one name or a list, and may contain the wildcards `*`,
-`?` and `[...]`. Names are case-sensitive. If a rule has both `groups` and
-`hosts`, a host must match both. Groups come from the
+`?` and `[...]`. Names are case-sensitive. Groups come from the
 [inventory](#inventory-scanning), so you need to specify that too.
+
+These keys are the conditions for the value. If there are several, the value must
+meet all of them. Without any, the fact only has to exist:
+
+| Key                          | The value must                                       |
+|------------------------------|------------------------------------------------------|
+| `equals`, `not_equals`       | Be, or not be, this value or one of a list.          |
+| `matches`, `not_matches`     | Contain, or not contain, this regular expression. Use `^` and `$` to match all of it. |
+| `contains`                   | Contain this item, or all of a list. For lists of values, names in a dictionary, and parts of a text. |
+| `min`, `max`                 | Be a number of at least, or at most, this.           |
+| `min_version`, `max_version` | Be a version of at least, or at most, this. Put versions between quotes, since YAML reads 9.10 as 9.1. A maximum of `"22"` includes 22.04. |
+| `max_age_days`               | Be a date that's at most this many days ago. In ISO 8601 format (`2026-01-31`, `2026-01-31T12:00:00Z`) or a Unix timestamp. Dates without a time zone are in UTC. |
+
+Facts in INI format are always text, so `equals: 5` and `equals: true` also accept
+the texts "5" and "true".
+
+These keys change how problems are reported:
+
+| Key           | Meaning                                                             |
+|---------------|---------------------------------------------------------------------|
+| `optional`    | With `true`, it's not a problem if the fact is missing. (default=`false`) |
+| `allow_empty` | With `true`, it's not a problem if the fact is empty or null. `0` and `false` are not empty. (default=`false` if there are conditions, otherwise `true`) |
+| `problem`     | The type of problem to show, which is also a filter in the page.    |
+| `message`     | The text to show after the path. `{value}` is replaced by the value. |
 
 If a `.fact` file can't be used, for example because the script fails, Ansible
 reports an error instead of the facts. That error is shown in the alert.
 
-Each host is listed once, with everything it lacks. Hosts with another problem,
-such as being unreachable, are only listed with that problem. Ansible-cmdb warns
-about rules that don't apply to any host.
+With `--mask`, rules check the real values, but alerts don't show the values that
+are masked. Ansible-cmdb warns about rules that don't apply to any host.
 
 ## Large inventories
 

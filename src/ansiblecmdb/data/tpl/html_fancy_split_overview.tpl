@@ -35,6 +35,9 @@ $(document).ready( function () {
   % if views_mode():
   <% js_views(link_type=link_type) %>
   % endif
+  % if alerts_mode():
+  <% js_alerts() %>
+  % endif
   % if summary_mode():
   <% js_summary() %>
   % endif

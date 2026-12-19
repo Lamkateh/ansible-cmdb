@@ -35,8 +35,19 @@ summary:
   max_items: 10                   # Length of the charts and tables
 
 # The "Alerts" tab. Use `alerts: true` to only report failures to gather facts.
+# Everything below is off unless it's specified.
 alerts:
-  local_facts:                    # Local facts that hosts must have
+  old_days: 7                     # Report facts older than this
+  full_percent: 90                # Report file systems that are at least this full
+  facts:                          # Requirements for any fact
+    - fact: ansible_distribution_version
+      when: {ansible_distribution: Debian}
+      min_version: "8"
+      problem: Outdated OS        # Shown instead of "Unexpected value"
+    - fact: ansible_memtotal_mb
+      min: 1024
+      optional: true              # Not a problem if the fact is missing
+  local_facts:                    # The same, for local facts
     - fact: software.redis.version
       groups: [db, "web*"]
       exclude_hosts: "*.dev.local"

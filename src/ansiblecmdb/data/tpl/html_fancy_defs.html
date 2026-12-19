@@ -162,7 +162,12 @@ ${html_tree(d, sort=sort)}\
 <%def name="html_views(hosts, skip_empty=False, link_type='none')">
   <%
   default_view = 'summary' if summary_mode() else 'hosts'
-  alerts = find_alerts(hosts, context.get('fact_errors', None), context.get('rule_problems', None), skip_empty=skip_empty) if alerts_mode() else []
+  alerts = []
+  if alerts_mode():
+    old_days, full_percent = (int(value) if value is not None else None for value in (
+      context.get('alerts_old_days', None), context.get('alerts_full_percent', None)))
+    alerts = find_alerts(hosts, context.get('fact_errors', None), context.get('rule_problems', None),
+                         skip_empty=skip_empty, old_days=old_days, full_percent=full_percent)
   views = [('summary', 'Summary')] if summary_mode() else []
   views.append(('hosts', 'Hosts'))
   if alerts_mode():
@@ -183,7 +188,7 @@ ${html_tree(d, sort=sort)}\
     % for view, title in views:
     <button type="button" data-view="${view}" aria-pressed="${'true' if view == default_view else 'false'}">${title}\
     % if view == 'alerts' and alerts:
- <span class="badge">${len(alerts)}</span>\
+ <span class="badge">${len(set(alert['host'] for alert in alerts))}</span>\
     % endif
 </button>
     % endfor
@@ -202,33 +207,62 @@ ${html_tree(d, sort=sort)}\
 </%def>
 
 ##
-## Alerts tab (`alerts=1`): the hosts whose facts couldn't be gathered,
-## or that lack local facts that the configuration file asks for.
+## Alerts tab (`alerts=1`): hosts whose facts couldn't be gathered, or that don't
+## meet the requirements in the configuration file.
 ##
 
 <%def name="html_alerts(alerts, link_type='none')">
+  <%
+  names = list(dict.fromkeys(alert['host'] for alert in alerts))
+  problems = sorted(set(alert['problem'] for alert in alerts))
+  groups = sorted(set(group for alert in alerts for group in alert['groups']))
+  host_ids, problem_ids, group_ids = ({value: i for i, value in enumerate(values)} for values in (names, problems, groups))
+  %>
   <style type="text/css">
     #alerts { margin: 32px 32px 80px 32px; color: #303030; line-height: 1.3; }
     #alerts h2 { font-size: 1.4em; color: #606060; margin-bottom: 12px; }
     #alerts a { color: #005c9d; }
+    #alerts .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 16px; }
+    #alerts .filters button, #alerts .filters select { font-size: 1em; padding: 6px 12px; border: 1px solid #C0C0C0; border-radius: 4px; background: #FFFFFF; color: #303030; cursor: pointer; }
+    #alerts .filters button:hover { background-color: #F0F0F0; }
+    #alerts .filters button[aria-pressed=true] { background-color: #0071b8; border-color: #0071b8; color: #FFFFFF; }
+    #alerts .filters label { margin-left: 16px; }
+    #alerts .filters select { margin-left: 4px; max-width: 300px; }
     #alerts table { width: 100%; margin-top: 16px; }
     #alerts th { text-align: left; font-weight: bold; color: #707070; padding: 8px 24px 8px 0px; border-bottom: 1px solid #C0C0C0; }
     #alerts td { padding: 8px 24px 8px 0px; border-bottom: 1px solid #F0F0F0; }
     #alerts td.problem { white-space: nowrap; }
     #alerts td.msg { white-space: pre-wrap; overflow-wrap: anywhere; }
+    #alerts [hidden] { display: none; }
   </style>
   <div id="alerts">
     <h2>Alerts</h2>
     % if alerts:
-    <p>${'1 host has' if len(alerts) == 1 else '{:,} hosts have'.format(len(alerts))} problems with facts.</p>
-    <table>
-      <tr><th>Host</th><th>Problem</th><th>Message</th></tr>
-      % for alert in alerts:
-      <tr><td>${summary_link(alert['host'], link_type if alert['listed'] else 'none')}</td><td class="problem">${alert['problem']}</td><td class="msg">${alert['msg']}</td></tr>
+    <p>${'1 host needs' if len(names) == 1 else '{:,} hosts need'.format(len(names))} attention.</p>
+    <div class="filters">
+      <button type="button" data-problem="" aria-pressed="true">All <span class="count">${len(names)}</span></button>
+      % for problem in problems:
+      <button type="button" data-problem="${problem_ids[problem]}" aria-pressed="false">${problem} <span class="count">${len([1 for alert in alerts if alert['problem'] == problem])}</span></button>
       % endfor
+      % if groups:
+      <label>Group <select><option value="">All groups</option>\
+      % for group in groups:
+<option value="${group_ids[group]}">${group}</option>\
+      % endfor
+</select></label>
+      % endif
+    </div>
+    <table>
+      <thead><tr><th>Host</th><th>Problem</th><th>Message</th></tr></thead>
+      <tbody>
+      % for alert in alerts:
+      <tr data-host="${host_ids[alert['host']]}" data-problem="${problem_ids[alert['problem']]}" data-groups="${' '.join(str(group_ids[group]) for group in alert['groups'])}"><td>${summary_link(alert['host'], link_type if alert['listed'] else 'none')}</td><td class="problem">${alert['problem']}</td><td class="msg">${alert['msg']}</td></tr>
+      % endfor
+      </tbody>
     </table>
+    <p class="none" hidden>No alerts match these filters.</p>
     % else:
-    <p>No problems with the facts of any host.</p>
+    <p>No problems found.</p>
     % endif
   </div>
 </%def>
@@ -787,6 +821,41 @@ ${name}\
     }
   });
   % endif
+</%def>
+
+<%def name="js_alerts()">
+  // Filter the alerts by type of problem and group. The numbers on the buttons
+  // are those of the selected group.
+  var alertProblem = '';
+  function cmdbFilterAlerts() {
+    var group = $('#alerts select').val() || '';
+    var counts = {}, hosts = new Set(), visible = 0;
+    $('#alerts tbody tr').each(function () {
+      var problem = this.getAttribute('data-problem');
+      var inGroup = group === '' || this.getAttribute('data-groups').split(' ').indexOf(group) !== -1;
+      if (inGroup) {
+        counts[problem] = (counts[problem] || 0) + 1;
+        hosts.add(this.getAttribute('data-host'));
+      }
+      this.hidden = !inGroup || (alertProblem !== '' && alertProblem !== problem);
+      visible += this.hidden ? 0 : 1;
+    });
+    $('#alerts .filters button').each(function () {
+      var problem = this.getAttribute('data-problem');
+      this.setAttribute('aria-pressed', String(problem === alertProblem));
+      $(this).find('.count').text(problem === '' ? hosts.size : counts[problem] || 0);
+    });
+    $('#alerts .none').prop('hidden', visible > 0);
+  }
+  $('#alerts .filters button').on('click', function () {
+    alertProblem = this.getAttribute('data-problem');
+    cmdbFilterAlerts();
+  });
+  $('#alerts select').on('change', cmdbFilterAlerts);
+  // Browsers restore the selected group when the page is reloaded
+  if ($('#alerts select').val()) {
+    cmdbFilterAlerts();
+  }
 </%def>
 
 <%def name="js_summary()">

@@ -1,14 +1,23 @@
-Name                    OS             IP             Arch           Mem  CPUsVirt              Disk avail            
-----------------------  -------------  -------------  -------------  ---  -  ----------------  --------------------  
-jib.electricmonk.nl     Linuxmint 17   192.168.0.3    x86_64/x86_64  16g  1  kvm/host          0.0g, 400.0g          
-app.uat.local           Debian 6.0.10  192.168.57.1   x86_64/x86_64  1g   1  virtualbox/guest  180.0g, 0.0g          
-eek.electricmonk.nl     Ubuntu 14.04   192.168.0.10   i386/i386      3g   1  kvm/host          277.0g, 955.0g, 0.0g  
-db01.prod.local         Debian 6.0.10  192.168.58.1   x86_64/x86_64  0g   1  virtualbox/guest  84.0g, 0.0g           
-debian.dev.local        Debian 6.0.10  192.168.56.2   x86_64/x86_64  1g   1  virtualbox/guest  180.0g, 0.0g          
-db02.prod.local         Debian 6.0.10  192.168.58.2   x86_64/x86_64  0g   1  virtualbox/guest  84.0g, 0.0g           
-centos.dev.local        CentOS 6.6     192.168.56.8   x86_64/x86_64  1g   1  virtualbox/guest  27.0g, 0.0g           
-win.dev.local           Windows 2012   10.0.0.3       x86_64/x86_64  4g   0  VMware/guest                            
-host5.example.com       Debian 6.0.10  192.168.57.1   x86_64/x86_64  1g   1  virtualbox/guest  180.0g, 0.0g          
-db03.prod.local         Debian 6.0.10  192.168.58.3   x86_64/x86_64  0g   1  virtualbox/guest  84.0g, 0.0g           
-zoltar.electricmonk.nl  Ubuntu 14.04   194.187.79.11  x86_64/x86_64  4g   2  VMware/guest      27.0g, 0.0g           
+Name                    OS                                                           IP             Mac                Arch           Mem  MemFree  MemUsed  CPUs  Virt              Disk avail            
+----------------------  -----------------------------------------------------------  -------------  -----------------  -------------  ---  -------  -------  ----  ----------------  --------------------  
+app.uat.local           Debian 6.0.10                                                192.168.57.1   08:00:27:f9:98:a7  x86_64/x86_64  1g   0g       0g       1     virtualbox/guest  180.3g, 0.2g          
+centos.dev.local        CentOS 6.6                                                   192.168.56.8   08:00:27:7b:c9:a5  x86_64/x86_64  1g   1g       0g       1     virtualbox/guest  27.5g, 0.4g           
+custfact.test.local     Ubuntu 14.04                                                 192.168.56.7   08:00:27:cb:74:d1  x86_64/x86_64  1g   1g       0g       1     virtualbox/guest  73.5g, 0.2g           
+db01.prod.local         Debian 6.0.10                                                192.168.58.1   08:00:27:f9:98:a7  x86_64/x86_64  0g   0g       0g       1     virtualbox/guest  84.9g, 0.2g           
+db02.prod.local         Debian 6.0.10                                                192.168.58.2   08:00:27:f9:98:a7  x86_64/x86_64  0g   0g       0g       1     virtualbox/guest  84.9g, 0.2g           
+db03.prod.local         Debian 6.0.10                                                192.168.58.3   08:00:27:f9:98:a7  x86_64/x86_64  0g   0g       0g       1     virtualbox/guest  84.9g, 0.2g           
+
+debian.dev.local        Debian 6.0.10                                                192.168.56.2   08:00:27:f9:98:a7  x86_64/x86_64  1g   0g       0g       1     virtualbox/guest  180.3g, 0.2g          
+eek.electricmonk.nl     Ubuntu 14.04                                                 192.168.0.10   e0:cb:4e:a7:4b:56  i386/i386      3g   0g       3g       1     kvm/host          277.3g, 955.1g, 0.1g  
+facter.test.local       Ubuntu 14.04                                                 192.168.56.7   08:00:27:cb:74:d1  x86_64/x86_64  1g   1g       0g       1     virtualbox/guest  73.5g, 0.2g           
+host5.example.com       Debian 6.0.10                                                192.168.57.1   08:00:27:f9:98:a7  x86_64/x86_64  1g   0g       0g       1     virtualbox/guest  180.3g, 0.2g, 0.3g    
+jib.electricmonk.nl     Linuxmint 17                                                 192.168.0.3    e8:2a:ea:62:a0:bb  x86_64/x86_64  16g  2g       14g      1     kvm/host          0.5g, 400.7g          
+no_fqdn.err             Debian 6.0.10                                                192.168.57.1   08:00:27:f9:98:a7  x86_64/x86_64  1g   0g       0g       1     virtualbox/guest  180.3g, 0.2g          
+
+openbsd.dev.local       OpenBSD release                                              192.168.12.44  d4:ae:52:d2:60:44  amd64/Unk      4g   3g       0g       4     Unk/Unk                                 
+openvz.debian.local     Debian 7.8                                                   10.0.4.8                          x86_64/x86_64  8g   7g       1g       1     openvz/guest      36.6g                 
+sol_host                Solaris 10                                                   10.0.2.15      08:00:27:13:f7:38  i386/i386      2g   0g       0g       1     virtualbox/guest                        
+win.dev.local           Windows 2012                                                 10.0.0.3                          x86_64/x86_64  4g   4g       0g       0     VMware/guest                            
+win2k8r2.local          Microsoft Windows NT 6.1.7601 Service Pack 1 6.1.7601.65536                                    64-bit/Unk     0g   0g       0g       0     Unk/Unk                                 
+zoltar.electricmonk.nl  Ubuntu 14.04                                                 194.187.79.11  00:50:56:01:03:b0  x86_64/x86_64  4g   1g       3g       2     VMware/guest      27.5g, 0.1g           
 

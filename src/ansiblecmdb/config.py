@@ -19,6 +19,8 @@ _TEXTS = ('template', 'limit')
 # Parameters of html_fancy
 _SWITCHES = ('collapsed', 'host_details', 'skip_empty', 'compact', 'lazy', 'compress', 'skip_pseudo_mounts')
 _SUMMARY_KEYS = ('old_days', 'full_percent', 'max_items')
+_ALERT_NUMBERS = ('old_days', 'full_percent')
+_ALERT_RULES = ('local_facts', 'facts')
 _KEYS = (('facts',) + tuple(_LISTS) + _TEXTS + ('cust_cols',) + _FLAGS + _SWITCHES
          + ('summary', 'alerts', 'params'))
 
@@ -76,6 +78,12 @@ def _section(key, value, known):
     return value
 
 
+def _number(section, name, value):
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise InvalidConfig("'{}' in '{}' must be a whole number above 0".format(name, section))
+    return str(value)
+
+
 def _param(value):
     return str(int(value)) if isinstance(value, bool) else str(value)
 
@@ -127,17 +135,19 @@ def parse(contents, base_dir=''):
         elif key == 'summary':
             if isinstance(value, dict):
                 for name, number in _section(key, value, _SUMMARY_KEYS).items():
-                    if isinstance(number, bool) or not isinstance(number, int) or number < 1:
-                        raise InvalidConfig("'{}' in 'summary' must be a whole number above 0".format(name))
-                    config.params['summary_' + name] = str(number)
+                    config.params['summary_' + name] = _number(key, name, number)
                 value = True
             config.params[key] = _param(_bool(key, value))
         elif key == 'alerts':
             if isinstance(value, dict):
-                try:
-                    config.rules = alert_rules.parse_rules(_section(key, value, ('local_facts',)).get('local_facts', []))
-                except alert_rules.InvalidRules as err:
-                    raise InvalidConfig("'local_facts' in 'alerts': {}".format(err)) from None
+                for name, setting in _section(key, value, _ALERT_NUMBERS + _ALERT_RULES).items():
+                    if name in _ALERT_NUMBERS:
+                        config.params['alerts_' + name] = _number(key, name, setting)
+                        continue
+                    try:
+                        config.rules += alert_rules.parse_rules(setting, name)
+                    except alert_rules.InvalidRules as err:
+                        raise InvalidConfig("'{}' in 'alerts': {}".format(name, err)) from None
                 value = True
             config.params[key] = _param(_bool(key, value))
 
