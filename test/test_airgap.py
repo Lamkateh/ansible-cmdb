@@ -78,7 +78,9 @@ class AirGapTestCase(unittest.TestCase):
                 external = [r for r in page.resources if not r.startswith('data:')]
                 self.assertEqual(external, [])
                 self.assertTrue(any('jQuery v' in s for s in page.scripts))
-                self.assertTrue(any('DataTables 1.' in s for s in page.scripts))
+                self.assertTrue(any('DataTables 2.' in s for s in page.scripts))
+                # DataTables 1 names, which do nothing in DataTables 2
+                self.assertNotRegex(page.scripts[-1], r'_filter\b|fnInitComplete|fnFilter|sType')
 
     def testHtmlFancySplitOnlyUsesOwnFiles(self):
         """

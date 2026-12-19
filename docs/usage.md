@@ -246,6 +246,11 @@ A fancy HTML page that uses jQuery and DataTables to give you a searchable,
 sortable table overview of all hosts with detailed information just a click
 away.
 
+The search box finds hosts that contain all of the given words. Put words in
+double quotes to search for a phrase, and put a `!` in front of a word or phrase
+to leave out the hosts that contain it: `debian !prod`. Accents and case are
+ignored.
+
 It takes optional parameters:
 
 * `collapsed=0|1`: Controls whether host information is collapsed by default
