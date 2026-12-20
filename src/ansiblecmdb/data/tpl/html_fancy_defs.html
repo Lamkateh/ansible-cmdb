@@ -436,7 +436,7 @@ ${name}\
       return static_data_uri(data_dir, "images/" + name)
     return static_url + "/images/" + name
 
-  scripts = ["js/jquery-3.7.1.min.js", "js/jquery.dataTables-1.13.11.min.js"]
+  scripts = ["js/jquery-3.7.1.min.js", "js/dataTables-2.3.8.min.js"]
   %>
   <html>
   <head>
@@ -501,13 +501,15 @@ ${name}\
       #host_overview tr { border-bottom: 1px solid #F0F0F0; }
       #host_overview tr:hover { background-color: #F0F0F0; }
       #host_overview thead th { text-align: left; color: #707070; padding: 16px 0px 8px 16px; border-bottom: 1px solid #C0C0C0; font-weight: bold; cursor: pointer; background-repeat: no-repeat; background-position: center right; background-image: url("${image_url('sort_both.png')}"); }
-      #host_overview thead th.sorting_desc { background-image: url("${image_url('sort_desc.png')}"); }
-      #host_overview thead th.sorting_asc { background-image: url("${image_url('sort_asc.png')}"); }
+      #host_overview thead th.dt-ordering-desc { background-image: url("${image_url('sort_desc.png')}"); }
+      #host_overview thead th.dt-ordering-asc { background-image: url("${image_url('sort_asc.png')}"); }
+      /* The element with the focus is empty, so its own outline can't be seen */
+      #host_overview thead th:has(:focus-visible) { outline: 2px solid #0071b8; outline-offset: -2px; }
       #host_overview tbody td { color: #000000; padding: 8px 12px 8px 12px; }
       #host_overview tbody a { text-decoration: none; color: #005c9d; }
-      #host_overview_tbl_filter { float: right; color: #808080; padding-bottom: 32px; }
-      #host_overview_tbl_filter label input { margin-left: 12px; }
-      #host_overview_tbl_filter #filter_link a { color: #000000; background: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAoUlEQVR4Xu2TIQ6EMBBF/+4dOUBFBYoboBHoBsuRUCgcnpDg3/Y7ICQVK3ebvPxJ30xH9QXom/PO/PoDAjSOY8pwIwFFr2EYUobjONj33bjGd3Ylr77v2bYNp7Hwhifs3HOeUdu2LMuCE1DXdedtl612cJ1R0zRM04TT1HVNjPERO/ecZxRCSBnmeWZdV+Ma39mVvABVVZUy3EhA0f//gvQB4y08WIiD/goAAAAASUVORK5CYII=) no-repeat left center; padding: 5px 0 5px 25px; }
+      #host_overview .dt-search { float: right; color: #808080; padding-bottom: 32px; }
+      #host_overview .dt-search input { margin-left: 12px; }
+      #host_overview .dt-search #filter_link a { color: #000000; background: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAoUlEQVR4Xu2TIQ6EMBBF/+4dOUBFBYoboBHoBsuRUCgcnpDg3/Y7ICQVK3ebvPxJ30xH9QXom/PO/PoDAjSOY8pwIwFFr2EYUobjONj33bjGd3Ylr77v2bYNp7Hwhifs3HOeUdu2LMuCE1DXdedtl612cJ1R0zRM04TT1HVNjPERO/ecZxRCSBnmeWZdV+Ma39mVvABVVZUy3EhA0f//gvQB4y08WIiD/goAAAAASUVORK5CYII=) no-repeat left center; padding: 5px 0 5px 25px; }
       #host_overview_tbl_info { margin-top: 16px; color: #C0C0C0; }
       #host_overview .bar { clear: both; margin-bottom: 1px; }
       #host_overview .prog_bar_full { float: left; display: block; height: 12px; border: 1px solid #000000; padding: 1px; margin-right: 4px; color: white; text-align: center; }
@@ -714,7 +716,7 @@ ${name}\
     columnVisibility = JSON.parse(columnVisibility);
   }
 
-  // Initialize the DataTables jQuery plugin on the host overview table
+  // Initialize DataTables on the host overview table
   var table = $('#host_overview_tbl').DataTable({
     paging: false,
     columnDefs: [
@@ -722,19 +724,21 @@ ${name}\
         {
           "targets": [${loop.index}],
           "visible": ${str(col['visible']).lower()},
-          "sType": ${to_js(col['sType']) | n}
+          "type": ${to_js(col['sType']) | n},
+          // Without this, a third click on a column undoes the sorting
+          "orderSequence": ["asc", "desc"]
         },
       % endfor
     ],
-    "fnInitComplete": function() {
+    "initComplete": function() {
       // Focus the input field
-      $("#host_overview_tbl_filter input").focus();
+      $("#host_overview .dt-search input").focus();
 
       // Set the search box value to the query string 'search' part
       var qp = getQueryParams(document.location.search);
       if ("search" in qp) {
-        $("#host_overview_tbl_filter input").val(qp.search);
-        this.fnFilter(qp.search);
+        $("#host_overview .dt-search input").val(qp.search);
+        this.api().search(qp.search).draw();
       }
     }
   });
@@ -757,7 +761,7 @@ ${name}\
       // The search term can come from the URL, so never insert it as HTML
       var filterLink = $('<span id="filter_link">&nbsp; <a title="Direct link to search">&nbsp;</a></span>');
       filterLink.find('a').attr('href', '?search=' + encodeURIComponent(table.search()));
-      $('#host_overview_tbl_filter label').after(filterLink);
+      $('#host_overview .dt-search input').after(filterLink);
     }
   } );
 
@@ -863,7 +867,7 @@ ${name}\
   // Bars and alerts show exactly the hosts that they count. Those are
   // identified by their row in the overview table.
   var summaryHosts = null;
-  $.fn.dataTable.ext.search.push(function (settings, data, index) {
+  DataTable.ext.search.push(function (settings, data, index) {
     return summaryHosts === null || summaryHosts.has(index);
   });
   var summaryFilter = $('<div id="summary_filter"><span></span><button type="button">Show all hosts</button></div>');
